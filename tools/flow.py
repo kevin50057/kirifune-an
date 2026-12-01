@@ -114,6 +114,8 @@ async def run(b, name, w, h, dpr, reduced):
         for g in ("sky","sun","lan","win",""):
             await pg.click(f"#lab [data-solo='{g}']"); await pg.wait_for_timeout(900); solos[g or "all"]=await pg.evaluate("__canal.light.solo")
         D["solos"]=solos
+    D["labStartsCollapsed"]=await pg.evaluate("document.querySelector('#lab').classList.contains('min')")
+    if D["labStartsCollapsed"]: await pg.click("#lab-min"); await pg.wait_for_timeout(300)
     await pg.click("#lab .chk"); await pg.wait_for_timeout(700); D["wire"]=await pg.evaluate("__canal._shared.uWire.value")
     await pg.wait_for_timeout(700); D["hud"]=await pg.evaluate("[...document.querySelectorAll('#hud dd')].map(e=>e.textContent)")
     await pg.keyboard.press("Escape"); D["labClosedByEsc"]=await pg.evaluate("document.querySelector('#lab').hidden && __canal._shared.uView.value===0 && __canal._shared.uWire.value===0")

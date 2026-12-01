@@ -15,9 +15,9 @@ out = ['# FACTS — measured numbers and what was not tested (written by the aut
 '## Payload (bytes on disk, uncompressed transfer)',
 f'- Page code: {kb(code)} (HTML + CSS + two JS modules); three.js r187 single file: {kb(three)}; fonts (Latin subsets): {kb(fonts)}.']
 for dev, n, b0, l0, bs, ls, pr, w, h in rows:
-    out.append(f'- {"Desktop" if dev == "desk" else "Phone (portrait)"} set: {n} stations at {w}×{h}. First paint needs one station: {kb(b0)} (plate + distance map + water mask). Its four light layers: {kb(l0)}, fetched after first paint. All stations: plates {mb(bs)}, light layers {mb(ls)}; light layers are only fetched for the two stations in view plus the next one. Camera-bow sprite: {kb(pr)}.')
+    out.append(f'- {"Desktop" if dev == "desk" else "Phone (portrait)"} set: {n} stations at {w}×{h}. First paint needs one station: {kb(b0)} (plate + distance map + water mask). Its four light layers: {kb(l0)}, fetched after first paint. All stations: plates {mb(bs)}, light layers {mb(ls)}; light layers are only fetched for the two stations in view plus the next one.')
 out += ['', '## Scene numbers',
-'- Depth mesh per station: 240×150 quads = 72,000 triangles, 1 draw call per plate (2 while two stations cross-fade), plus 1 for the bow sprite; fireflies and rain add 1 each when visible.',
+'- Depth mesh per station: desktop 240×150 quads = 72,000 triangles, phone 120×260 quads = 62,400 triangles; 1 draw call per plate (2 while two stations cross-fade), fireflies and rain add 1 each when visible (the camera-bow sprite is no longer drawn or fetched in this build).',
 '- Ripple simulation: 128×512 half-float, fixed 1/50 s step, at most 4 steps per frame; an 8×8 read-back probe checks it for non-finite values every 2 s.',
 '- Relight pass: one full-screen pass per visible station at plate resolution, only on frames where the light weights changed.',
 '- Pixel-ratio governor: drops the canvas pixel ratio by 0.25 (floor 0.75) after two consecutive 45-frame windows averaging over 24 ms. Never raises it.',

@@ -172,7 +172,7 @@ if (canal && dock) {
 
   const NOTES = {
     v0: '街景是 Blender Cycles 離線算好的底圖；水的波動、霧、光暈、燭火的明滅在瀏覽器裡即時算。',
-    v4: '只有離線算好的那一張：沒有水波、沒有飄動的霧、沒有光暈和顆粒。和「成品」來回切，差的就是瀏覽器即時加上去的。',
+    v4: '線的左邊是離線算好的那一張：沒有水波、沒有飄動的霧、沒有光暈和顆粒。右邊是成品。' + (matchMedia('(pointer: coarse)').matches ? '手指左右滑，拖那條線。' : '左右移動指標，拖那條線。'),
     v1: '每一張底圖附一張距離圖。瀏覽器把底圖照距離攤成立體的面，鏡頭一側移，前後的東西就錯開——' + (matchMedia('(pointer: coarse)').matches ? '用手指在畫面上左右滑試試。' : '左右移動指標試試。'),
     v2: '藍色是水面。倒影的扭動越靠近石岸與船身越小（橘色），到邊上剛好是零，岸上的顏色不會被扯進水裡。',
     v3: '128×512 格的高度場，每秒推進 50 步。滑過水面、簷滴、船身起伏都會在這裡落下一圈波。',
@@ -181,11 +181,14 @@ if (canal && dock) {
     lan: '只留提燈：每一盞的亮度、色溫都不同，約三成沒點。',
     win: '只留紙窗：屋裡透出來的光。四層是同一次算圖分出來的，相加就是成品，權重可以即時調。',
   };
-  const gpuName = (g) => { const m = /ANGLE \([^,]+,\s*([^,]+?)(?:\s+Direct3D[^,]*|\s+\(0x[0-9A-Fa-f]+\))?(?:,|\)|$)/.exec(g || ''); return (m ? m[1] : g || '—').trim(); };
-  const view = { view: 0, solo: null, wire: false, peek: false, px: null };   // peek：鏡頭側移，看得出底圖是立體的
+  // 顯示卡名稱只留型號：去掉 ANGLE 的外殼、裝置代碼、Direct3D 版本那一串
+  const gpuName = (g) => { let s = String(g || '—'); const m = /ANGLE \((?:[^,]+,\s*)?([^,]+)/.exec(s); if (m) s = m[1]; return s.replace(/\s*\(0x[0-9A-Fa-f]+\)?/g, '').replace(/\s+Direct3D.*$/i, '').replace(/\s*\(LLVM[^)]*\)*/g, '').replace(/\(([^()]*)$/, '$1').replace(/\s+/g, ' ').trim() || '—'; };
+  const view = { view: 0, solo: null, wire: false, peek: false, px: null, split: 0.5 };
+  const splitEl = $('#split');   // peek：鏡頭側移，看得出底圖是立體的
   const applyView = () => {
     view.peek = view.view === 1 || view.wire;
     canal.setView(view);
+    splitEl.hidden = view.view !== 4; splitEl.style.setProperty('--split', view.split);
     for (const b of $$('[data-view]', lab)) b.setAttribute('aria-checked', String(+b.dataset.view === view.view));
     for (const b of $$('[data-solo]', lab)) b.setAttribute('aria-checked', String((b.dataset.solo || null) === view.solo));
     labNote.textContent = view.solo ? NOTES[view.solo] : NOTES['v' + view.view];
@@ -205,12 +208,16 @@ if (canal && dock) {
     const i = canal.info(), r = canal.renderInfo, L = canal.light, still = !i.moving;
     hud.fps.textContent = still ? '靜止' : `${Math.round(1000 * hudN / hudAcc)} fps`;
     hud.ms.textContent = still ? '—' : `${(hudAcc / hudN).toFixed(1)} ms`; hud.ms.title = `這半秒裡最慢的一幀 ${hudMax.toFixed(0)} ms`;
-    hud.res.textContent = `${i.drawing[0]}×${i.drawing[1]}`; hud.res.title = `像素倍率 ${i.pr}${i.quality ? `（已自動降 ${i.quality} 級）` : ''}`;
+    hud.res.textContent = `${i.drawing[0]}×${i.drawing[1]}${i.quality ? ` 降${i.quality}級` : ''}`; hud.res.title = `像素倍率 ${i.pr}${i.quality ? `（已自動降 ${i.quality} 級）` : ''}`;
     hud.draw.textContent = `${r.calls} 次 · ${(r.triangles / 1000).toFixed(0)}k △`;
     hud.st.textContent = i.station ? `${i.set}-${i.station}${i.blend > 0.01 && i.blend < 0.99 ? ` 疊 ${Math.round(i.blend * 100)}%` : ''}` : '—';
     hud.tod.textContent = L.on ? `${clock(L.tod)} ${phase(L.tod)}` : '固定';
     hudAcc = hudN = hudMax = 0; hudShown = now;
   }
+  // 加壓：畫布像素放大兩倍邊長，量這張顯示卡的餘裕；關掉面板就還原
+  const stressBtn = $('#hud-stress'); let stressed = false;
+  const setStress = (on) => { stressed = on; canal.stress(on ? 2 : 1); stressBtn.setAttribute('aria-pressed', String(on)); stressBtn.textContent = on ? '加壓中 ×2（再按還原）' : '畫布加壓 ×2'; };
+  stressBtn.addEventListener('click', () => setStress(!stressed));
   const labMin = $('#lab-min');
   const setMin = (on) => { lab.classList.toggle('min', on); labMin.setAttribute('aria-expanded', String(!on)); labMin.setAttribute('aria-label', on ? '展開說明與即時數據' : '收合說明與即時數據'); };
   labMin.addEventListener('click', () => setMin(!lab.classList.contains('min')));
@@ -219,18 +226,18 @@ if (canal && dock) {
     open(labBtn, lab, on); document.documentElement.classList.toggle('lab-on', on);
     cancelAnimationFrame(hudRaf);
     if (on) { hud.gpu.textContent = gpuName(canal.gpu); hud.gpu.title = canal.gpu || ''; applyView(); hudLast = performance.now(); hudRaf = requestAnimationFrame(hudTick); }
-    else { view.view = 0; view.solo = null; view.wire = false; view.peek = false; view.px = null; labWire.checked = false; canal.setView(view); }   // 關掉面板＝回到成品
+    else { if (stressed) setStress(false); view.view = 0; view.solo = null; view.wire = false; view.peek = false; view.px = null; view.split = 0.5; labWire.checked = false; canal.setView(view); splitEl.hidden = true; }   // 關掉面板＝回到成品
   };
   labBtn.addEventListener('click', () => setLab(lab.hidden));
   // 深度／網格檢視時，指標左右移＝鏡頭側移；沒在動就自己慢慢擺
   let peekIdle = 0;
-  addEventListener('pointermove', (e) => { if (!view.peek || lab.contains(e.target)) return; view.px = (e.clientX / Math.max(innerWidth, 1)) * 2 - 1; canal.setView(view); clearTimeout(peekIdle); peekIdle = setTimeout(() => { view.px = null; if (view.peek) canal.setView(view); }, 2500); }, { passive: true });
+  addEventListener('pointermove', (e) => { if (view.view === 4 && !lab.hidden && !dock.contains(e.target)) { view.split = Math.min(0.96, Math.max(0.04, e.clientX / Math.max(innerWidth, 1))); canal.setView(view); splitEl.style.setProperty('--split', view.split); return; } if (!view.peek || lab.contains(e.target)) return; view.px = (e.clientX / Math.max(innerWidth, 1)) * 2 - 1; canal.setView(view); clearTimeout(peekIdle); peekIdle = setTimeout(() => { view.px = null; if (view.peek) canal.setView(view); }, 2500); }, { passive: true });
   addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!lab.hidden) { setLab(false); labBtn.focus(); } else if (!todBox.hidden) { open(todBtn, todBox, false); todBtn.focus(); } });
   // 自動模式下滑桿跟著實際的時段走；亮底章節蓋滿畫面時整組收起來
   setInterval(() => {
     const L = canal.light;
     for (const b of $$('[data-solo]', lab)) b.disabled = !L.on && !!b.dataset.solo;
-    if (todBtn.hidden && L.on && !hinted) { hinted = true; todBtn.classList.add('hint'); tip.hidden = false; setTimeout(() => { tip.hidden = true; }, 14000); }
+    if (todBtn.hidden && L.on && !hinted) { hinted = true; todBtn.classList.add('hint'); tip.hidden = mqNarrow.matches; dock.classList.add('intro'); setTimeout(() => { tip.hidden = true; dock.classList.remove('intro'); }, 12000); }   // 手機上不跳提示條（會蓋到主要按鈕），改成三顆鈕先帶著字出現
     todBtn.hidden = !L.on; if (!L.on && !todBox.hidden) open(todBtn, todBox, false);
     if (auto && L.on) { todRange.value = Math.round(L.tod * 100); showTod(L.tod); }
     const sr = stay.getBoundingClientRect(), ar = access.getBoundingClientRect();

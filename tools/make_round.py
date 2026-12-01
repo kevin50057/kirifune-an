@@ -16,9 +16,9 @@ note = 'One fact about this build: the light advances as the visitor scrolls (ea
 p = p.replace('Files ending in -scene.png have the page UI hidden.', note + 'Files ending in -scene.png have the page UI hidden.')
 open(f'{T}/review/prompt-round{N}.txt', 'w').write(p)
 show = []
-for f in sorted(glob.glob(f'{T}/out/lt-desk-tod-*.png') + glob.glob(f'{T}/out/lt-desk-lab-*.png') + glob.glob(f'{T}/out/lt-desk-rain-*.png') + glob.glob(f'{T}/out/lt-desk-scroll-*.png')):
+for f in sorted(glob.glob(f'{T}/out/lt-desk-tod-*.png') + glob.glob(f'{T}/out/lt-desk-lab-*.png') + glob.glob(f'{T}/out/lt-desk-rain-*.png') + glob.glob(f'{T}/out/lt-desk-scroll-*.png') + glob.glob(f'{T}/out/lt-desk-fallback-*.png') + glob.glob(f'{T}/out/lt-desk-hint-*.png')):
     d = 'desk-' + os.path.basename(f)[len('lt-desk-'):]; shutil.copy(f, f'{S}/{d}'); show.append(d)
-for f in sorted(glob.glob(f'{T}/out/lt-m390-tod-*.png') + glob.glob(f'{T}/out/lt-m390-lab-*.png')):
+for f in sorted(glob.glob(f'{T}/out/lt-m390-tod-*.png') + glob.glob(f'{T}/out/lt-m390-lab-*.png') + glob.glob(f'{T}/out/lt-m390-fallback-*.png')):
     d = 'm390-' + os.path.basename(f)[len('lt-m390-'):]; shutil.copy(f, f'{S}/{d}'); show.append(d)
 for dst, src in {'desk-hero-ui.png': 'review/desk-hero-ui.png', 'm390-hero-ui.png': 'review/m390-hero-ui.png', 'desk-rooms-ui.png': 'out/desk-2rooms.png', 'm390-rooms-ui.png': 'out/m390-2rooms.png', 'm390-reduced-motion-night-ui.png': 'out/reduced-7night.png', 'desk-reserve-ui.png': 'out/desk-4reserve.png'}.items():
     if os.path.exists(f'{T}/{src}'): shutil.copy(f'{T}/{src}', f'{S}/{dst}'); show.append(dst)
