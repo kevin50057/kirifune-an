@@ -105,7 +105,7 @@ const TOD_KEYS = [
   { t: 0.0, sky: 0.1, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.05, win: 1.0, expo: 1.15 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
   { t: 0.7, sky: 2.2, tint: [1.12, 0.98, 0.9], sun: 1.1, lan: 0.8, win: 0.6, expo: 0.8 },
-  { t: 1.0, sky: 2.9, tint: [1.3, 1.0, 0.8], sun: 4.6, lan: 0.5, win: 0.25, expo: 0.74 },
+  { t: 1.0, sky: 2.9, tint: [1.3, 1.0, 0.8], sun: 4.2, lan: 0.3, win: 0.2, expo: 0.76 },
 ];
 export const TOD_DEFAULT = 0.35;
 const SHOW_BOW = false;   // 鏡頭自己的船頭：兩輪評審都說它像一塊抹糊的污漬。先收起來，算圖和程式都留著
@@ -157,7 +157,8 @@ vec3 warmOf(vec3 c){ return c * smoothstep(0.08, 0.28, c.r - c.b) * smoothstep(0
 vec3 warmW(vec3 c){ return c * smoothstep(0.05, 0.2, c.r - c.b) * smoothstep(0.13, 0.5, c.r); }
 vec3 fogCol(vec3 local){
   vec3 mc = mix(vec3(0.38, 0.39, 0.5) * uAmb, local, 0.6);
-  if (vSky.a > 0.0) { mc = mix(mc, vSky.rgb * 0.8, 0.4 * smoothstep(0.12, 0.35, vSky.a)); mc *= max(1.0, 0.7 * vSky.a / max(dot(mc, vec3(0.299, 0.587, 0.114)), 1e-3)); }   // 天夠亮才跟著天色走：深夜的霧是被燈照亮的
+  // 霧是被天光照亮的，不會比天還亮；燈旁邊的霧例外（它是被燈照亮的，偏暖）
+  if (vSky.a > 0.0) { float ml = dot(mc, vec3(0.299, 0.587, 0.114)); mc *= mix(min(1.0, 0.85 * max(vSky.a, 0.12) / max(ml, 1e-3)), 1.0, smoothstep(0.03, 0.12, mc.r - mc.b)); }
   return mc;
 }
 vec3 warmS(vec4 t){ return mix(warmW(t.rgb), t.rgb * t.a, uRelit); }   // 有分層打光時：alpha 就是燈光的佔比   // 水裡的燈影本來就比燈暗：門檻放低
@@ -206,7 +207,7 @@ void main(){
         slope += ss / (1.0 + length(ss) * 14.0 * foldK / 0.3);
       }
     }
-    if (uRain > 0.01) { vec2 rr = rainRings(pw.xz, uTime) * (1.0 - smoothstep(0.03, 0.12, foot)) * smoothstep(1.2, 2.6, d1); rring = length(rr); slope += rr * 0.03 * uRain; }
+    if (uRain > 0.01) { vec2 rr = rainRings(pw.xz, uTime) * (1.0 - smoothstep(0.03, 0.12, foot)) * smoothstep(1.2, 2.6, d1); rring = length(rr); slope += rr * 0.045 * uRain; }
     // 水面斜了 s，倒影的方向就轉 2s
     vec2 sv = vec2(dot(slope, uRight.xz), -dot(slope, normalize(uFwd.xz)));
     vec2 duv = 2.0 * sv * 0.8 / (2.0 * uPlateTan);
@@ -247,7 +248,7 @@ void main(){
     // 倒影不會比它映出來的那片天還亮（水的反射率不到一）：拿這張底圖上看得到的天當基準，超過的往回壓。燈的倒影不算在內
     if (vSky.a > 0.0) {
       float fr = 1.0 - min(cameraPosition.y / max(wd, 0.5), 1.0); fr = fr * fr * fr * fr * fr;     // 掠角越低反射越強（Schlick）：近處的水映不出整片天的亮度
-      float lm = max(vSky.a, 0.24) * (0.5 + 0.5 * fr), rl = dot(c, vec3(0.299, 0.587, 0.114)), x = rl / lm;
+      float lm = max(vSky.a, 0.24) * (0.82 + 0.23 * fr), rl = dot(c, vec3(0.299, 0.587, 0.114)), x = rl / lm;
       float y = x < 0.6 ? x : 0.6 + 0.4 * (1.0 - exp(-(x - 0.6) / 0.4));
       // 燈的倒影不算：燈光比天暖得多。用「比這片天暖多少」來認，不看絕對亮度——深夜裡被燈照亮的霧映在水上很暗，但那不是天光
       float wr = (c.r - c.b) / max(rl, 0.04), skyW = max((vSky.r - vSky.b) / max(vSky.a, 0.04), 0.0);
@@ -267,7 +268,7 @@ void main(){
     vec3 lg = texture2D(tGlow, uv + vec2(jx * 0.7, 0.0)).rgb;
     float lb = smoothstep(0.3, 0.7, 0.6 * vn(vec2(wp.x * 2.6 + uTime * 0.2, wp.y * 4.5 - uTime * 0.5) + 2.7) + 0.4 * vn(vec2(wp.x * 6.0 - uTime * 0.15, wp.y * 11.0 + uTime * 0.6) + 8.1));     // 一段一段的橫向碎光
     st += lg * 1.5 * uLamp * mix(0.6, 0.25 + 0.75 * lb, exp(-wd * 0.2));
-    c += st * vec3(1.0, 0.8, 0.55) * 0.26 * mix(0.75, br, exp(-wd * 0.2)) * (0.8 + 0.2 * ins);
+    c += st * vec3(1.0, 0.8, 0.55) * 0.38 * mix(0.75, br, exp(-wd * 0.2)) * (0.8 + 0.2 * ins);
     // 暗的水面不是一塊黑：細波的斜面偶爾會把頭頂的天光反過來，是一道道很細很淡的橫紋，越遠越密、最後看不出來
     float d1n = vn(vec2(wp.x * 7.0 + uTime * 0.12, wp.y * 9.0 - uTime * 0.35)), d2n = vn(vec2(wp.x * 15.0 - uTime * 0.2, wp.y * 19.0 + uTime * 0.5) + 5.3);
     float dash = smoothstep(0.5, 0.9, d1n * 0.6 + d2n * 0.4) * exp(-wd * 0.22) * ins;
@@ -286,7 +287,7 @@ void main(){
     { float rl = dot(c, vec3(0.299, 0.587, 0.114)); c /= 1.0 + 1.7 * smoothstep(5.0, 18.0, wd) * max(rl - 0.5, 0.0); }   // 遠處水面上很亮的倒影往回收：它在畫面上不該比它映出來的那片天還亮
     c += vec3(0.011, 0.013, 0.019) * uAmb * (1.0 - exp(-wd * 0.07)) * ins;                       // 遠處的暗水面不是死黑：掠角看過去有一層天光
     // 雨（或任何打進模擬的東西）：一圈圈往外走的波，坡面接到天光。小到不足一個像素的距離就不畫
-    c += vec3(0.55, 0.6, 0.76) * uAmb * (smoothstep(0.012, 0.075, ring) * 0.13 * (1.0 - smoothstep(0.02, 0.09, foot)) + rring * 0.2) * uRain * ins;
+    c += vec3(0.55, 0.6, 0.76) * uAmb * (smoothstep(0.012, 0.075, ring) * 0.13 * (1.0 - smoothstep(0.02, 0.09, foot)) + rring * 0.34) * uRain * ins;
     // 落葉：零星幾片漂在水上，靠岸的地方多一點，順著水慢慢往下游走。貼著水面看過去是一道道扁扁的小色塊
     vec2 lq = vec2(wp.x, wp.y + uTime * 0.01) / 0.6, lc = floor(lq), lf = lq - lc; float lr = h21(lc + 13.7);
     if (lr < mix(0.34, 0.08, opn) * smoothstep(0.42, 0.7, vn(lc * 0.21 + 3.0)) && wd > 2.5 && wd < 26.0) {
@@ -294,7 +295,7 @@ void main(){
       vec2 q = (lf - ctr) * 0.6; q = vec2(cos(ang) * q.x - sin(ang) * q.y, sin(ang) * q.x + cos(ang) * q.y) / vec2(sz, sz * 0.6);
       float aa = clamp(foot / sz, 0.08, 1.5), cov = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, length(q))) * min(1.0, sz / max(foot, 1e-4)) * smoothstep(2.5, 4.0, wd) * (1.0 - smoothstep(18.0, 26.0, wd));
       vec3 leaf = mix(vec3(0.42, 0.11, 0.05), vec3(0.55, 0.36, 0.1), h21(lc + 21.0)) * (uAmb * 0.16 + textureLod(tPlate, pUv, 5.0).rgb * 0.75);
-      c = mix(c, leaf, cov * 0.85 * ins);
+      c = mix(c, max(leaf, c * 0.55), cov * 0.85 * ins);   // 深夜裡落葉不會比它底下的水暗一大截（不然是一粒粒黑點）
     }
   }
   if (m < 0.5 && sd > 110.0) { vec3 b2 = textureLod(tPlate, pUv, 3.0).rgb; c = mix(c, b2, (1.0 - smoothstep(0.02, 0.07, length(c - b2))) * smoothstep(110.0, 170.0, sd)); }
@@ -308,14 +309,14 @@ void main(){
   vec2 mq = mistP.xz * 0.2 + vec2(uTime * 0.017, -uTime * 0.03);
   float nearK = 1.0 - smoothstep(12.0, 26.0, mistD);
   float mn = mix(0.55, smoothstep(0.34, 0.78, fbm(mq) + 0.1 * sin(uTime * 0.09 + mistP.z * 0.27)), nearK);
-  float dens = mn * exp(-max(mistP.y, 0.0) * mix(1.15, 0.14, smoothstep(14.0, 40.0, mistD))) * farK * uMist * (1.0 - 0.25 * uDawn);
+  float dens = mn * exp(-max(mistP.y, 0.0) * 1.15) * farK * uMist * (1.0 - 0.25 * uDawn);
   // 第二層：比較高、比較薄的霧絲，順著水路拉長，飄得比底下那層快一點——霧不是一條均勻的帶子
   float wv = fbm(vec2(mistP.x * 0.55 + uTime * 0.021, mistP.z * 0.16 - uTime * 0.045) + 11.3);
   float wisp = pow(clamp(1.0 - abs(2.0 * wv - 1.0) * 1.7, 0.0, 1.0), 2.2);
   float hw = (mistP.y - 1.25) / 0.95;
   dens += wisp * exp(-hw * hw) * farK * farK * uMist * 0.5 * nearK;
   float farW = smoothstep(16.0, 38.0, mistD) * exp(-max(mistP.y, 0.0) * 0.9);
-  { vec3 mc = fogCol(g6 * 1.45 + 0.03 * uAmb); c = mix(c, mc, clamp(dens * (1.0 + 0.18 * farW), 0.0, 0.52 + 0.05 * farW)); }   // 霧是被天光照亮的：天有多亮，霧至少有它的七成亮——天亮之後遠處的霧是白的，不是一團灰
+  { vec3 mc = fogCol(g6 * 1.45 + 0.03 * uAmb); c = mix(c, mc, clamp(dens * (1.0 + 0.35 * farW), 0.0, 0.55 + 0.08 * farW)); }   // 霧是被天光照亮的：天有多亮，霧至少有它的七成亮——天亮之後遠處的霧是白的，不是一團灰
   c = mix(c, c * vec3(1.08, 1.02, 0.94) + vec3(0.014, 0.007, 0.0), uDawn * 0.7 * (1.0 - uRelit));   // 破曉：冷色慢慢讓出一點暖（有分層打光時由光本身來變，這裡不再疊）
   if (uLive > 0.5) {
     // 燭火：暖而亮的地方各自微微明滅（每一小塊畫面有自己的節奏）
@@ -763,6 +764,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   }
   const eye = new THREE.Vector3(), lookAt = new THREE.Vector3(), fwd = new THREE.Vector3();
   let roll = 0, viewTan = 0.3;
+  const xf = { k: -1, set: null, w: 0, want: 0, at: 0 };   // 兩站之間的交接狀態
   const peek = { x: 0, y: 0, k: 0, on: false, px: null };   // 拆解模式的側移量（公尺）
   function applyCamera() {
     eye.copy(camPos); lookAt.copy(camTgt); roll = 0;
@@ -798,9 +800,13 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     while (k < S.length - 2 && S[k + 1].pos[2] > z) k++;
     const A = S[k], B = S[k + 1];
     if (!B) return [A, null, 0];
-    // 兩張底圖只在路程中間那一段疊化（30%–70%）：頭尾各自靠重新投影撐著。整段都疊的話，近處的東西兩張對不準，
-    // 捲動時船和樁會一直是雙重的影子；縮短之後大部分時間畫面上只有一張圖
-    const t = clamp01((A.pos[2] - z) / Math.max(A.pos[2] - B.pos[2], 1e-3)), w = smooth(clamp01((t - 0.1) / 0.26));
+    // 兩張底圖怎麼交接：不照「走到哪」來疊化（那樣停在半路時畫面上永遠是兩張對不準的圖疊在一起，船和燈是雙重的影子）。
+    // 改成走過這一段的四分之一時，用固定的 0.28 秒換到前面那一張——它往回投影是縮小的、比被放大的後面那張銳利，蓋不到的畫面邊緣才留給後面那張。
+    // 不管停在哪裡，畫面上都只有一張圖；交接的那一瞬間發生在移動當中
+    const t = clamp01((A.pos[2] - z) / Math.max(A.pos[2] - B.pos[2], 1e-3)), now = performance.now();
+    if (xf.k !== k || xf.set !== set) { xf.k = k; xf.set = set; xf.want = t > 0.24 ? 1 : 0; xf.w = xf.want; xf.at = now; }
+    else if (now !== xf.at) { xf.want = t > (xf.want ? 0.2 : 0.28) ? 1 : 0; xf.w = moving ? clamp01(xf.w + (xf.want ? 1 : -1) * Math.min(0.1, (now - xf.at) / 1000) / 0.28) : xf.want; xf.at = now; }
+    const w = smooth(xf.w);
     if (A.mesh && B.mesh) return [A, B, w, t];
     const n = nearestStation(eye); return [n, null, 0];
   }
