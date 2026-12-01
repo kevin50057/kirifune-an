@@ -104,6 +104,7 @@ const LAYERS = ['sky', 'sun', 'lan', 'win'];
 const TOD_KEYS = [
   { t: 0.0, sky: 0.1, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.05, win: 1.0, expo: 1.15 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
+  { t: 0.56, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },   // 隨捲動天亮只走到這裡：天色開了，但太陽還沒出來（水面上不會有一顆沒來由的亮點）
   { t: 0.7, sky: 2.2, tint: [1.12, 0.98, 0.9], sun: 0.45, lan: 0.8, win: 0.6, expo: 0.8 },
   { t: 1.0, sky: 2.9, tint: [1.3, 1.0, 0.8], sun: 1.3, lan: 0.3, win: 0.2, expo: 0.74 },
 ];
@@ -741,7 +742,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const finePointer = matchMedia('(pointer: fine)').matches;
   function autoTod() {   // 沒有手動調的時候：頁首是破曉前，沿水路往前天色一點一點開
     const a = smooth(clamp01(prog.a)), b = clamp01(prog.b), c = smooth(clamp01(prog.c));
-    return 0.24 + (0.31 * smooth(b) + 0.07 * c) * a;   // 頁首比合成好的那張再早一點（天更暗、燈更顯）；走到石橋時天色已開
+    return 0.24 + (0.26 * smooth(b) + 0.06 * c) * a;   // 頁首比合成好的那張再早一點（天更暗、燈更顯）；走到石橋時天色已開
   }
   function computePose() {   // 與算底圖時用的是同一組公式（blender/render_plates.py 的 pose()）
     const p = set ? set.p : 0;
