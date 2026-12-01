@@ -77,7 +77,9 @@ async def run(b, name, w, h, dpr, reduced):
     hrefs=await pg.evaluate("[...new Set([...document.querySelectorAll('a[href^=\"#\"]')].filter(a=>a.offsetParent).map(a=>a.getAttribute('href')))]")
     land={}
     for hf in hrefs:
-        await pg.evaluate("h=>[...document.querySelectorAll('a[href=\"'+h+'\"]')].find(a=>a.offsetParent).click()", hf); await pg.wait_for_timeout(600 if reduced else 2600)
+        await pg.evaluate("h=>[...document.querySelectorAll('a[href=\"'+h+'\"]')].find(a=>a.offsetParent).click()", hf); await pg.wait_for_timeout(600 if reduced else 1200)
+        # 平滑捲動要走完才量（軟體繪製時一格要半秒以上，固定等 2.6 秒不夠）：捲動位置連續 3 秒沒變才算到了，最多等 40 秒
+        await pg.evaluate("()=>new Promise(r=>{let y=scrollY,t0=performance.now(),tS=t0;const f=()=>{const n=performance.now();if(scrollY!==y){y=scrollY;tS=n}if(n-tS>3000||n-t0>40000)r();else setTimeout(f,100)};f()})")
         land[hf]=await pg.evaluate("h=>Math.round(document.querySelector(h).getBoundingClientRect().top)", hf)
     R["links"]=land; R["linksOk"]=len(land)>=8 and all(-2<=v<=90 for v in land.values())
     await pg.evaluate("scrollTo(0,0)"); await pg.wait_for_timeout(800)

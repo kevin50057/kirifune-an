@@ -545,7 +545,7 @@ def aux(s, name):
                         else: ds = t
                 D[j, i] = min(ds, FAR)
         return D, Wm
-    t_ = time.time(); GW = 240 if RW >= RH else 120; GH = max(2, round(GW * RH / RW))
+    t_ = time.time(); GW = (240 if RW >= RH else 120) * int(os.environ.get('GRIDX', 2)); GH = max(2, round(GW * RH / RW))   # GRIDX=2：距離圖的格數加倍（輪廓上的誤差減半）
     D, Wg = cast(GW + 1, GH + 1, True); q = np.clip(0.3 / D, 0, 1) * 65535.0 + 0.5; q = q.astype(np.uint16)
     Image.fromarray(np.dstack([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), Wg])).save(os.path.join(POUT, '%s-%s-d.png' % (DEVICE, name)), optimize=True)
     _, Wm = cast(RW, RH, False); Image.fromarray(Wm).save(os.path.join(POUT, '%s-%s-m.png' % (DEVICE, name)), optimize=True)
@@ -580,7 +580,7 @@ w.lightgroup = 'sky'; so.lightgroup = 'sky'
 sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 2.4)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(2.0)
 so2 = bpy.data.objects.new('sunrise', sun2); sc.collection.objects.link(so2); so2.lightgroup = 'sun'
 from mathutils import Vector as _V
-_el = math.radians(float(os.environ.get('SUN_EL', 7.5))); _az = math.radians(float(os.environ.get('SUN_AZ', 20.0)))
+_el = math.radians(float(os.environ.get('SUN_EL', 15.0))); _az = math.radians(float(os.environ.get('SUN_AZ', 5.0)))
 so2.rotation_euler = _V((math.sin(_az) * math.cos(_el), -math.cos(_az) * math.cos(_el), -math.sin(_el))).to_track_quat('-Z', 'Y').to_euler()
 _vl.cycles.denoising_store_passes = True
 sc.render.compositor_device = 'CPU'

@@ -104,8 +104,8 @@ const LAYERS = ['sky', 'sun', 'lan', 'win'];
 const TOD_KEYS = [
   { t: 0.0, sky: 0.1, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.05, win: 1.0, expo: 1.15 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
-  { t: 0.7, sky: 2.2, tint: [1.12, 0.98, 0.9], sun: 1.1, lan: 0.8, win: 0.6, expo: 0.8 },
-  { t: 1.0, sky: 2.9, tint: [1.3, 1.0, 0.8], sun: 4.2, lan: 0.3, win: 0.2, expo: 0.76 },
+  { t: 0.7, sky: 2.2, tint: [1.12, 0.98, 0.9], sun: 0.45, lan: 0.8, win: 0.6, expo: 0.8 },
+  { t: 1.0, sky: 2.9, tint: [1.3, 1.0, 0.8], sun: 1.3, lan: 0.3, win: 0.2, expo: 0.74 },
 ];
 export const TOD_DEFAULT = 0.35;
 const SHOW_BOW = false;   // 鏡頭自己的船頭：兩輪評審都說它像一塊抹糊的污漬。先收起來，算圖和程式都留著
@@ -134,7 +134,7 @@ const PLATE_FRAG = /* glsl */`
 precision highp float;
 uniform sampler2D tPlate; uniform sampler2D tMask; uniform sampler2D tEdge; uniform sampler2D tGlow; uniform sampler2D tSim; uniform sampler2D tDepth;
 uniform vec4 uDomain; uniform vec2 uSimTexel; uniform vec2 uPlateTan; uniform vec3 uRight; uniform vec3 uFwd;
-uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo, uRelit, uLamp, uView, uWire, uRain, uVT, uSplit; uniform vec2 uRes, uGrid; uniform vec3 uAmb;
+uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo, uRelit, uLamp, uView, uWire, uRain, uVT, uSplit, uSun; uniform vec2 uRes, uGrid; uniform vec3 uAmb;
 uniform vec3 uPO, uPR, uPU, uPF;
 varying vec2 vUv; varying vec3 vWorld; varying vec4 vSky;
 ${GRAIN_GLSL}
@@ -158,7 +158,8 @@ vec3 warmW(vec3 c){ return c * smoothstep(0.05, 0.2, c.r - c.b) * smoothstep(0.1
 vec3 fogCol(vec3 local){
   vec3 mc = mix(vec3(0.38, 0.39, 0.5) * uAmb, local, 0.6);
   // 霧是被天光照亮的，不會比天還亮；燈旁邊的霧例外（它是被燈照亮的，偏暖）
-  if (vSky.a > 0.0) { float ml = dot(mc, vec3(0.299, 0.587, 0.114)); mc *= mix(min(1.0, 0.85 * max(vSky.a, 0.12) / max(ml, 1e-3)), 1.0, smoothstep(0.03, 0.12, mc.r - mc.b)); }
+  // 深夜不適用：那時候霧是被燈照亮的，天是全場最暗的東西
+  if (vSky.a > 0.0) { float ml = dot(mc, vec3(0.299, 0.587, 0.114)), dayK = smoothstep(0.25, 0.6, dot(uAmb, vec3(0.3333))); mc *= mix(1.0, mix(min(1.0, 0.85 * max(vSky.a, 0.12) / max(ml, 1e-3)), 1.0, smoothstep(0.03, 0.12, mc.r - mc.b)), dayK); }
   return mc;
 }
 vec3 warmS(vec4 t){ return mix(warmW(t.rgb), t.rgb * t.a, uRelit); }   // 有分層打光時：alpha 就是燈光的佔比   // 水裡的燈影本來就比燈暗：門檻放低
@@ -248,7 +249,7 @@ void main(){
     // 倒影不會比它映出來的那片天還亮（水的反射率不到一）：拿這張底圖上看得到的天當基準，超過的往回壓。燈的倒影不算在內
     if (vSky.a > 0.0) {
       float fr = 1.0 - min(cameraPosition.y / max(wd, 0.5), 1.0); fr = fr * fr * fr * fr * fr;     // 掠角越低反射越強（Schlick）：近處的水映不出整片天的亮度
-      float lm = max(vSky.a, 0.24) * (0.82 + 0.23 * fr), rl = dot(c, vec3(0.299, 0.587, 0.114)), x = rl / lm;
+      float lm = max(vSky.a, 0.24) * (0.82 + 0.23 * fr) * (1.0 + 5.0 * uSun) * (1.0 + 8.0 * (1.0 - smoothstep(0.25, 0.6, dot(uAmb, vec3(0.3333))))), rl   /* 太陽出來之後是逆光：水面映的是太陽和被照亮的霧，本來就比頭頂那片天亮 */ = dot(c, vec3(0.299, 0.587, 0.114)), x = rl / lm;
       float y = x < 0.6 ? x : 0.6 + 0.4 * (1.0 - exp(-(x - 0.6) / 0.4));
       // 燈的倒影不算：燈光比天暖得多。用「比這片天暖多少」來認，不看絕對亮度——深夜裡被燈照亮的霧映在水上很暗，但那不是天光
       float wr = (c.r - c.b) / max(rl, 0.04), skyW = max((vSky.r - vSky.b) / max(vSky.a, 0.04), 0.0);
@@ -284,7 +285,7 @@ void main(){
     // 倒影裡的東西有多遠，就隔著多少霧：不然橋洞外那片天在水裡的倒影會比天本身還亮，像一顆打在玻璃上的燈
     float rk = (1.0 - exp(-wd * 0.05)) * (uMist / 0.62);
     c = mix(c, fogCol(textureLod(tPlate, pUv, 6.0).rgb * 1.3), clamp(rk * 0.42, 0.0, 0.36) * ins);
-    { float rl = dot(c, vec3(0.299, 0.587, 0.114)); c /= 1.0 + 1.7 * smoothstep(5.0, 18.0, wd) * max(rl - 0.5, 0.0); }   // 遠處水面上很亮的倒影往回收：它在畫面上不該比它映出來的那片天還亮
+    // （遠處很亮的倒影以前在這裡另外壓一次；現在由上面「不比天亮」那一段統一處理，日出逆光時不壓）
     c += vec3(0.011, 0.013, 0.019) * uAmb * (1.0 - exp(-wd * 0.07)) * ins;                       // 遠處的暗水面不是死黑：掠角看過去有一層天光
     // 雨（或任何打進模擬的東西）：一圈圈往外走的波，坡面接到天光。小到不足一個像素的距離就不畫
     c += vec3(0.55, 0.6, 0.76) * uAmb * (smoothstep(0.012, 0.075, ring) * 0.13 * (1.0 - smoothstep(0.02, 0.09, foot)) + rring * 0.34) * uRain * ins;
@@ -339,7 +340,7 @@ void main(){
       if (m > 0.5) { vec2 su = (wp - uDomain.xy) / uDomain.zw; if (su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) { float hh = texture2D(tSim, su).r * 26.0; hh = sign(hh) * smoothstep(0.05, 0.9, abs(hh)); vec2 gq = abs(fract(su * vec2(16.0, 64.0)) - 0.5); c = vec3(0.1, 0.12, 0.16) + vec3(1.0, 0.55, 0.2) * max(hh, 0.0) + vec3(0.2, 0.55, 1.0) * max(-hh, 0.0) + 0.06 * step(0.47, max(gq.x, gq.y)); } }
     }
   }
-  if (uWire > 0.5) { vec2 gq = vUv * uGrid / 4.0, gd = abs(fract(gq - 0.5) - 0.5) / fwidth(gq); c = mix(c, vec3(1.0, 0.78, 0.5), 0.5 * (1.0 - smoothstep(0.0, 1.2, min(gd.x, gd.y)))); }
+  if (uWire > 0.5) { vec2 gq = vUv * uGrid / (max(uGrid.x, uGrid.y) > 300.0 ? 8.0 : 4.0), gd = abs(fract(gq - 0.5) - 0.5) / fwidth(gq); c = mix(c, vec3(1.0, 0.78, 0.5), 0.5 * (1.0 - smoothstep(0.0, 1.2, min(gd.x, gd.y)))); }
   float a = uAlpha;
   if (uFeather > 0.5) { vec2 e = min(pUv, 1.0 - pUv); a *= smoothstep(0.0, 0.08, min(e.x, e.y)); }
   // 「底圖」檢視：左半是離線算好的那張，右半是瀏覽器加完水、霧、光之後的成品，中間一條線可以拖
@@ -386,7 +387,7 @@ void main(){
   gl_Position = projectionMatrix * mv;
   vB = smoothstep(0.15, 1.0, sin(uTime * (0.9 + aSeed.w) + aSeed.z * 31.0)) * (aMir > 0.0 ? 1.0 : 0.4);   // 一明一滅，各有各的節奏
   vMir = aMir > 0.0 ? 0.0 : 1.0;
-  gl_PointSize = clamp(uScale * 0.05 / max(-mv.z, 0.5), 2.0, 26.0) * (1.0 + 1.6 * vMir);
+  gl_PointSize = clamp(uScale * 0.066 / max(-mv.z, 0.5), 2.5, 30.0) * (1.0 + 1.6 * vMir);
 }`;
 const FLY_FRAG = /* glsl */`
 precision highp float;
@@ -499,7 +500,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   /* 底圖：每一站一張圖、一張距離圖、一張水面遮罩 */
   const shared = {
     tSim: { value: null }, uDomain: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, DOMAIN.w, DOMAIN.l) }, uSimTexel: { value: new THREE.Vector2(1 / SIM_W, 1 / SIM_H) },
-    uVT: { value: 0.3 }, uSplit: { value: 0.5 }, uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uRain: { value: 0 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
+    uVT: { value: 0.3 }, uSplit: { value: 0.5 }, uSun: { value: 0 }, uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uRain: { value: 0 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
     uRight: { value: new THREE.Vector3(1, 0, 0) }, uFwd: { value: new THREE.Vector3(0, 0, -1) },
   };
   let set = null;          // { dev, p, meta, stations: [...沿水路排好], extra: {...}, prow }
@@ -582,7 +583,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       const md = cx.getImageData(0, 0, nx, ny).data, W = new Float32Array(nx * ny);
       let A = new Float32Array(nx * ny), B = new Float32Array(nx * ny), WA = new Float32Array(nx * ny), WB = new Float32Array(nx * ny);
       for (let k = 0; k < nx * ny; k++) { W[k] = md[k * 4] > 127 ? 1 : 0; A[k] = W[k] * Math.log(D0[k]); WA[k] = W[k]; }
-      const R = 6;
+      const R = Math.round(6 * Math.max(GW, GH) / 240);   // 格數加倍之後，糊開的範圍（以公尺計）不變
       for (let pass = 0; pass < 2; pass++) {
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let a = 0, w = 0; for (let q = -R; q <= R; q++) { const ii = i + q; if (ii < 0 || ii >= nx) continue; a += A[j * nx + ii]; w += WA[j * nx + ii]; } B[j * nx + i] = a; WB[j * nx + i] = w; }
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let a = 0, w = 0; for (let q = -R; q <= R; q++) { const jj = j + q; if (jj < 0 || jj >= ny) continue; a += B[jj * nx + i]; w += WB[jj * nx + i]; } A[j * nx + i] = a; WA[j * nx + i] = w; }
@@ -601,7 +602,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     let SA = new Float32Array(nx * ny), SB = new Float32Array(nx * ny);
     { let wm = null; if (msk) { const cv = document.createElement('canvas'); cv.width = nx; cv.height = ny; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(msk, 0, 0, nx, ny); wm = cx.getImageData(0, 0, nx, ny).data; }
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let dd = D0[k]; if (wm && wm[k * 4] > 127) { v.copy(f).addScaledVector(r, (2 * i / GW - 1) * tw).addScaledVector(u, (1 - 2 * j / GH) * th).normalize(); if (v.y < -0.003) dd = Math.min(o.y / -v.y, 200); } SA[k] = Math.log(Math.min(Math.max(dd, 0.2), FAR)); }
-      for (let pass = 0; pass < 2; pass++) {
+      for (let pass = 0; pass < (Math.max(GW, GH) > 300 ? 5 : 2); pass++) {
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) SB[j * nx + i] = 0.25 * SA[j * nx + Math.max(0, i - 1)] + 0.5 * SA[j * nx + i] + 0.25 * SA[j * nx + Math.min(nx - 1, i + 1)];
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) SA[j * nx + i] = 0.25 * SB[Math.max(0, j - 1) * nx + i] + 0.5 * SB[j * nx + i] + 0.25 * SB[Math.min(ny - 1, j + 1) * nx + i];
       } }
@@ -704,7 +705,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     // 霧、水面上的天光、船頭：跟著環境光的量與色走（深夜的霧不該自己發亮）
     const amb = Math.min(L.sky * L.expo + 0.25 * L.sun * L.expo, 2.2);
     shared.uAmb.value.set(L.tint[0], L.tint[1], L.tint[2]).multiplyScalar(0.12 + 0.88 * amb);
-    shared.uLamp.value = L.lan * L.expo;
+    shared.uLamp.value = L.lan * L.expo; shared.uSun.value = Math.min(1, L.sun / 1.3) * (s && s !== 'sun' ? 0 : 1);
     spriteMat.uniforms.uTone.value = 0.8 * (0.45 + 0.55 * Math.min(amb, 1.7));
   }
 

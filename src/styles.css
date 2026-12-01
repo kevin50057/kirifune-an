@@ -156,7 +156,7 @@ main, .foot { position: relative; z-index: 1; }
   /* 窄螢幕：面板壓矮，上半個畫面留給場景 */
   .lab { width: calc(100vw - 20px); max-height: 40vh; padding: 12px 12px 10px; gap: 8px; }
   .lab.min .hud { display: flex; gap: 14px; border-top: 0; padding-top: 0; }
-  .nogl-note { bottom: auto; top: calc(var(--bar) + 10px); left: 10px; right: 10px; max-width: none; }
+  .nogl-note { left: 10px; right: 10px; max-width: none; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 7px 12px; font-size: 12px; line-height: 1.5; }
   .dock.intro .dock-btn.hint::before { display: none; }
   .lab.min .hud div:nth-child(n+4) { display: none; }
   .lab.min .hud dt { display: none; }
