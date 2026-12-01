@@ -66,6 +66,49 @@
   </nav>
 </header>
 
+<div class="dock" id="dock" hidden>
+  <div class="lab" id="lab" hidden role="group" aria-label="拆解模式">
+    <p class="lab-title">拆解<span>這個畫面是怎麼做出來的</span></p>
+    <div class="seg" role="radiogroup" aria-label="檢視">
+      <button type="button" role="radio" aria-checked="true" data-view="0">成品</button>
+      <button type="button" role="radio" aria-checked="false" data-view="1">深度</button>
+      <button type="button" role="radio" aria-checked="false" data-view="2">水面</button>
+      <button type="button" role="radio" aria-checked="false" data-view="3">漣漪</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="光層" id="lab-solo">
+      <button type="button" role="radio" aria-checked="true" data-solo="">全部</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="sky">天光</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="sun">日出</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="lan">提燈</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="win">紙窗</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="lab-wire"><span>疊上深度網格（鏡頭會側移）</span></label>
+    <p class="lab-note" id="lab-note" aria-live="polite"></p>
+    <dl class="hud" id="hud" aria-label="即時數據">
+      <div><dt>幀率</dt><dd id="hud-fps">—</dd></div>
+      <div><dt>每幀</dt><dd id="hud-ms">—</dd></div>
+      <div><dt>畫布</dt><dd id="hud-res">—</dd></div>
+      <div><dt>繪製</dt><dd id="hud-draw">—</dd></div>
+      <div><dt>底圖</dt><dd id="hud-st">—</dd></div>
+      <div><dt>時段</dt><dd id="hud-tod">—</dd></div>
+      <div class="wide"><dt>顯示卡</dt><dd id="hud-gpu">—</dd></div>
+    </dl>
+  </div>
+  <div class="dock-row">
+    <div class="tod" id="tod" hidden>
+      <output class="tod-clock" id="tod-clock" for="tod-range">04:43</output>
+      <input id="tod-range" type="range" min="0" max="100" step="1" value="35" aria-label="光線時段：從深夜到日出">
+      <button type="button" class="tod-auto" id="tod-auto" aria-pressed="true" title="跟著捲動：越往前天越亮">自動</button>
+    </div>
+    <button class="dock-btn" id="tod-btn" type="button" aria-expanded="false" aria-controls="tod" aria-label="調整光線：從深夜到日出" title="光線：從深夜到日出">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5v2.6M4.2 7.2l1.9 1.8M19.8 7.2l-1.9 1.8M2.5 14h2.4M19.1 14h2.4M3 19.5h18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <button class="dock-btn" id="lab-btn" type="button" aria-expanded="false" aria-controls="lab" aria-label="拆解模式：看這個畫面怎麼做的" title="拆解模式">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3.5 8 12 12.5 20.5 8 12 3.5zM3.5 12 12 16.5 20.5 12M3.5 16 12 20.5 20.5 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</div>
+
 <main id="top">
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-top">

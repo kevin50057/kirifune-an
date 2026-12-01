@@ -14,7 +14,7 @@ async def main():
             pg.on("pageerror", lambda e: print("PAGEERROR", str(e)[:300]))
             await pg.goto(URL); await pg.wait_for_function(READY,timeout=60000)
             await pg.wait_for_function("__canal.info().plates >= 11 && __canal.info().time > 4.2", timeout=300000)
-            await pg.add_style_tag(content="main,header,footer,.sound{visibility:hidden!important}")
+            await pg.add_style_tag(content="main,header,footer,.sound,.dock{visibility:hidden!important}")
             for a in shots:
                 f=a[2:].split(":") if a.startswith("m:") else a.split(":")
                 name=f[0]; P=[float(v) for v in f[1].split(",")]; T=[float(v) for v in f[2].split(",")]; fov=float(f[3]) if len(f)>3 else 40; foc=float(f[4]) if len(f)>4 else 0

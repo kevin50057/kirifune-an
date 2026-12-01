@@ -77,6 +77,45 @@ vec3 finish(vec3 c, vec2 suv, float aspect, float seed){
   return c + n * 0.02 * (0.3 + 0.7 * smoothstep(0.02, 0.25, l) * smoothstep(0.85, 0.35, l));
 }`;
 
+// 即時打光：每一站除了合成好的底圖，另有四層「線性光量」——天光、日出的太陽、提燈、紙窗（同一次 Cycles 算圖的 light groups）。
+// 這裡把四層各乘上權重相加，再過和離線端同一條底片曲線與調色，畫進一張貼圖；之後的水面、霧、光暈都拿這張當底圖。
+// 權重一變（拖時間軸、捲動）才重畫，平常不花成本
+const RELIGHT_FRAG = /* glsl */`
+precision highp float;
+uniform sampler2D tSky, tSun, tLan, tWin; uniform vec3 uWSky, uWSun, uWLan, uWWin; uniform float uExpo;
+varying vec2 vUv;
+float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec3 dec(vec3 v){ vec3 t = pow(v, vec3(2.2)); return t / max(1.0 - t, 0.004); }   // 離線端存的是 (x/(x+1))^(1/2.2)
+void main(){
+  vec3 lamp = dec(texture2D(tLan, vUv).rgb) * uWLan + dec(texture2D(tWin, vUv).rgb) * uWWin;
+  vec3 x = dec(texture2D(tSky, vUv).rgb) * uWSky + dec(texture2D(tSun, vUv).rgb) * uWSun + lamp;
+  float lampA = smoothstep(0.25, 1.2, dot(lamp, vec3(0.299, 0.587, 0.114)) * uExpo);
+  x = max(x * uExpo - 0.005, 0.0) * 0.88;
+  vec3 c = pow(clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0), vec3(1.0 / 2.2));
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c = l * 0.08 + c * 0.92;
+  c *= mix(vec3(0.88, 0.96, 1.1), vec3(1.04, 1.0, 0.94), smoothstep(0.06, 0.6, l));
+  c += (h21(gl_FragCoord.xy) - 0.5) / 255.0;   // 存回 8 位元前抖一下：暗部的漸層不會斷成一階一階
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), lampA);
+}`;
+const LAYERS = ['sky', 'sun', 'lan', 'win'];
+// 時段：0 深夜 → 0.35 破曉前（離線端合成好的那張就是這個時段）→ 1 日出。每一格：天光的量與色、太陽、提燈、紙窗、曝光
+const TOD_KEYS = [
+  { t: 0.0, sky: 0.1, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.05, win: 1.0, expo: 1.15 },
+  { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
+  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 0.9, lan: 0.8, win: 0.6, expo: 0.8 },
+  { t: 1.0, sky: 3.6, tint: [1.25, 1.0, 0.82], sun: 2.6, lan: 0.4, win: 0.2, expo: 0.62 },
+];
+export const TOD_DEFAULT = 0.35;
+function lightAt(t) {
+  t = Math.min(1, Math.max(0, t));
+  let a = TOD_KEYS[0], b = TOD_KEYS[1];
+  for (let i = 1; i < TOD_KEYS.length; i++) { if (t <= TOD_KEYS[i].t || i === TOD_KEYS.length - 1) { a = TOD_KEYS[i - 1]; b = TOD_KEYS[i]; break; } }
+  let k = Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))); k = k * k * (3 - 2 * k);
+  const m = (x, y) => x + (y - x) * k;
+  return { sky: m(a.sky, b.sky), tint: [0, 1, 2].map((i) => m(a.tint[i], b.tint[i])), sun: m(a.sun, b.sun), lan: m(a.lan, b.lan), win: m(a.win, b.win), expo: m(a.expo, b.expo) };
+}
+
 const PLATE_VERT = /* glsl */`
 varying vec2 vUv; varying vec3 vWorld;
 void main(){ vUv = uv; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
@@ -85,7 +124,7 @@ const PLATE_FRAG = /* glsl */`
 precision highp float;
 uniform sampler2D tPlate; uniform sampler2D tMask; uniform sampler2D tEdge; uniform sampler2D tGlow; uniform sampler2D tSim;
 uniform vec4 uDomain; uniform vec2 uSimTexel; uniform vec2 uPlateTan; uniform vec3 uRight; uniform vec3 uFwd;
-uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo; uniform vec2 uRes;
+uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo, uRelit, uLamp, uView, uWire; uniform vec2 uRes, uGrid; uniform vec3 uAmb;
 uniform vec3 uPO, uPR, uPU, uPF;
 varying vec2 vUv; varying vec3 vWorld;
 ${GRAIN_GLSL}
@@ -105,12 +144,13 @@ vec2 ambient(vec2 p, float t, float q){
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
 float fbm(vec2 p){ return 0.5 * vn(p) + 0.3 * vn(p * 2.07 + 3.1) + 0.2 * vn(p * 4.3 + 7.7); }
 vec3 warmOf(vec3 c){ return c * smoothstep(0.08, 0.28, c.r - c.b) * smoothstep(0.3, 0.75, c.r); }
-vec3 warmW(vec3 c){ return c * smoothstep(0.05, 0.2, c.r - c.b) * smoothstep(0.13, 0.5, c.r); }   // 水裡的燈影本來就比燈暗：門檻放低
+vec3 warmW(vec3 c){ return c * smoothstep(0.05, 0.2, c.r - c.b) * smoothstep(0.13, 0.5, c.r); }
+vec3 warmS(vec4 t){ return mix(warmW(t.rgb), t.rgb * t.a, uRelit); }   // 有分層打光時：alpha 就是燈光的佔比   // 水裡的燈影本來就比燈暗：門檻放低
 void main(){
   // 底圖座標不用頂點內插的那一份：一個三角形的三個角如果一近一遠（前景的輪廓、倒影的輪廓都是），內插出來的座標在三角形裡是歪的，
   // 輪廓上就會出現一格一格的鋸齒。改成把這一點投回算圖那台相機去取——站在算圖位置看時，畫面和底圖逐點對齊
   vec3 pd = vWorld - uPO; vec2 pUv = clamp(0.5 + 0.5 * vec2(dot(pd, uPR), dot(pd, uPU)) / (max(dot(pd, uPF), 1e-4) * uPlateTan), 0.0, 1.0);
-  vec2 uv = pUv; float glint = 0.0, soft = 0.0, ins = 0.0, wd = 0.0; vec2 blurR = vec2(0.0); vec2 wp = vec2(0.0); vec3 mistP = vWorld; float mistD = length(vWorld - cameraPosition); vec2 svx = vec2(0.0);
+  vec2 uv = pUv; float glint = 0.0, soft = 0.0, ins = 0.0, wd = 0.0, ruf = 0.0, opn = 0.0, foot = 0.0; vec2 blurR = vec2(0.0); vec2 wp = vec2(0.0); vec3 mistP = vWorld; float mistD = length(vWorld - cameraPosition); vec2 svx = vec2(0.0);
   float m = texture2D(tMask, uv).r;
   if (m > 0.5) {
     // 這個像素看到的是倒影：視線穿過水面的那一點才是水。只用視線方向來算（不用倒影的距離），位移場才是連續的、不會沿著倒影的輪廓撕開
@@ -119,7 +159,9 @@ void main(){
     vec3 pw = cameraPosition + dirv * d1; mistP = pw; mistD = d1;
     float stretch = 1.0 + 2.2 * (1.0 - abs(dirv.y));
     float foldK = 1.6 * stretch * d1 * d1 / max(cameraPosition.y, 0.3);     // 斜率 × 波數 → 相鄰像素的位移差
-    vec2 slope = ambient(pw.xz, uTime, 0.0042 * foldK / 0.2) * 0.0042 * uCalm;
+    foot = d1 * d1 / (max(cameraPosition.y, 0.3) * uRes.y * 0.5 / uPlateTan.y);   // 這個距離上，一個像素沿視線方向蓋住幾公尺的水面
+    ruf = smoothstep(0.38, 0.72, fbm(vec2(pw.x * 0.5 + uTime * 0.013, pw.z * 0.15 - uTime * 0.028) + 3.7));   // 風吹到的地方起皺，旁邊還是平的
+    vec2 slope = ambient(pw.xz, uTime, 0.0042 * foldK / 0.2) * 0.0042 * uCalm * mix(0.75, 1.5, ruf);
     if (uSimOn > 0.5) {
       vec2 su = (pw.xz - uDomain.xy) / uDomain.zw;
       if (su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) {
@@ -145,7 +187,7 @@ void main(){
     duv *= smoothstep(0.4, 0.9, m1);                 // 萬一還是取到水以外的東西：不動
     soft = length(duv / R);
     uv = clamp(uv + duv, vec2(0.002), vec2(0.998));
-    glint = dot(sv, sv) * inside; svx = sv * inside; ins = inside; wd = d1; wp = pw.xz;
+    glint = dot(sv, sv) * inside; svx = sv * inside; ins = inside; wd = d1; wp = pw.xz; opn = open; ruf *= inside;
     blurR = R * 0.22 * clamp(soft, 0.0, 1.0);
   }
   vec3 c = textureLod(tPlate, uv, 0.0).rgb;   // 第 0 級：分支裡的隱含微分不可靠，讓它自己挑縮圖層級會在水邊與深度落差處冒出一點一點的碎屑
@@ -154,7 +196,7 @@ void main(){
     // 樁、燈這些直的東西因此還是清楚的，橫的邊（橋面、屋脊、天光的輪廓）則化成一段柔和的過渡——
     // 不再是一條筆直的線，也蓋掉離線算圖在水波邊緣留下的一格一格。靠近岸邊、船身時抹的長度收到零，不會把岸上的顏色帶進水裡
     float dz = h21(gl_FragCoord.xy + 19.0) - 0.5;
-    float L = (0.0035 + 0.0085 * clamp(soft, 0.0, 1.0) + 0.004 * exp(-wd * 0.12)) * ins;
+    float L = (0.0035 + 0.0085 * clamp(soft, 0.0, 1.0) + 0.004 * exp(-wd * 0.12)) * ins * mix(0.4, 2.1, ruf);
     vec3 acc = c; float ws = 1.0;
     for (int k = 1; k <= 4; k++) {
       float o = (float(k) - 0.5 + dz) * 0.25, w = exp(-2.2 * o * o);
@@ -166,8 +208,8 @@ void main(){
     vec3 st = vec3(0.0); float jx = svx.x * 9.0;
     for (int k = 1; k <= 9; k++) {
       float o = (float(k) - 0.5 + dz) * 0.0135, w = 1.0 - float(k) / 10.0, j = jx * float(k) * 0.3;
-      st += warmW(textureLod(tPlate, uv + vec2(j, o), 0.0).rgb) * w;
-      if (k <= 4) st += warmW(textureLod(tPlate, uv + vec2(-j, -o * 0.7), 0.0).rgb) * w * 0.7;
+      st += warmS(textureLod(tPlate, uv + vec2(j, o), 0.0)) * w;
+      if (k <= 4) st += warmS(textureLod(tPlate, uv + vec2(-j, -o * 0.7), 0.0)) * w * 0.7;
     }
     // 細波把光帶切成一段一段：用水面上的位置（不是畫面座標）來切，鏡頭動的時候碎光留在水上
     float br = 0.5 + 0.5 * smoothstep(0.3, 0.7, vn(vec2(wp.x * 4.0 + uTime * 0.25, wp.y * 6.0 - uTime * 0.5)));
@@ -175,20 +217,35 @@ void main(){
     // 但波面每一道小斜面都有機會把燈光折過來，實際看到的是一條比鏡像長得多的碎光。tGlow 是載入時算好的小圖：很亮的暖色往下拖、越遠越淡
     vec3 lg = texture2D(tGlow, uv + vec2(jx * 0.7, 0.0)).rgb;
     float lb = smoothstep(0.3, 0.7, 0.6 * vn(vec2(wp.x * 2.6 + uTime * 0.2, wp.y * 4.5 - uTime * 0.5) + 2.7) + 0.4 * vn(vec2(wp.x * 6.0 - uTime * 0.15, wp.y * 11.0 + uTime * 0.6) + 8.1));     // 一段一段的橫向碎光
-    st += lg * 1.5 * mix(0.6, 0.25 + 0.75 * lb, exp(-wd * 0.2));
+    st += lg * 1.5 * uLamp * mix(0.6, 0.25 + 0.75 * lb, exp(-wd * 0.2));
     c += st * vec3(1.0, 0.8, 0.55) * 0.26 * mix(0.75, br, exp(-wd * 0.2)) * (0.8 + 0.2 * ins);
     // 暗的水面不是一塊黑：細波的斜面偶爾會把頭頂的天光反過來，是一道道很細很淡的橫紋，越遠越密、最後看不出來
     float d1n = vn(vec2(wp.x * 7.0 + uTime * 0.12, wp.y * 9.0 - uTime * 0.35)), d2n = vn(vec2(wp.x * 15.0 - uTime * 0.2, wp.y * 19.0 + uTime * 0.5) + 5.3);
     float dash = smoothstep(0.5, 0.9, d1n * 0.6 + d2n * 0.4) * exp(-wd * 0.22) * ins;
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
-    c += vec3(0.5, 0.54, 0.68) * dash * 0.06 * (1.0 - smoothstep(0.05, 0.4, lum));
+    c += vec3(0.5, 0.54, 0.68) * uAmb * dash * 0.06 * (1.0 - smoothstep(0.05, 0.4, lum));
     c *= 1.0 + 0.06 * (d1n - 0.5) * exp(-wd * 0.22) * ins;          // 亮的倒影上也有同一組細波的明暗
+    // 起皺的那幾片：一道道橫向的細紋，亮的倒影被切暗、暗的水面被天光點亮。細到小於一個像素就收掉（不然遠處會閃）
+    float fineK = (1.0 - smoothstep(0.25, 0.7, foot * 26.0)) * ruf;
+    vec2 wq = wp + vec2(0.0, 0.16 * sin(wp.x * 2.3 + uTime * 0.2) + 0.08 * sin(wp.x * 5.1 - uTime * 0.31 + wp.y * 0.7));   // 波峰不是筆直的橫線
+    float sp = vn(vec2(wq.x * 5.0 + uTime * 0.3, wq.y * 26.0 - uTime * 0.9)) * 0.6 + vn(vec2(wq.x * 11.0 - uTime * 0.2, wq.y * 47.0 + uTime * 1.3) + 9.2) * 0.4;
+    c *= 1.0 - 0.2 * fineK * smoothstep(0.35, 0.75, sp) * smoothstep(0.08, 0.35, lum);
+    c += vec3(0.5, 0.54, 0.68) * uAmb * fineK * smoothstep(0.62, 0.9, sp) * 0.05 * (1.0 - smoothstep(0.1, 0.45, lum));
+    // 落葉：零星幾片漂在水上，靠岸的地方多一點，順著水慢慢往下游走。貼著水面看過去是一道道扁扁的小色塊
+    vec2 lq = vec2(wp.x, wp.y + uTime * 0.01) / 0.6, lc = floor(lq), lf = lq - lc; float lr = h21(lc + 13.7);
+    if (lr < mix(0.3, 0.07, opn) && wd > 2.5 && wd < 26.0) {
+      vec2 ctr = 0.2 + 0.6 * vec2(h21(lc + 1.3), h21(lc + 7.9)); float ang = h21(lc + 4.4) * 6.2832, sz = mix(0.028, 0.05, h21(lc + 9.1));
+      vec2 q = (lf - ctr) * 0.6; q = vec2(cos(ang) * q.x - sin(ang) * q.y, sin(ang) * q.x + cos(ang) * q.y) / vec2(sz, sz * 0.6);
+      float aa = clamp(foot / sz, 0.08, 1.5), cov = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, length(q))) * min(1.0, sz / max(foot, 1e-4)) * smoothstep(2.5, 4.0, wd) * (1.0 - smoothstep(18.0, 26.0, wd));
+      vec3 leaf = mix(vec3(0.42, 0.11, 0.05), vec3(0.55, 0.36, 0.1), h21(lc + 21.0)) * (uAmb * 0.16 + textureLod(tPlate, pUv, 5.0).rgb * 0.75);
+      c = mix(c, leaf, cov * 0.85 * ins);
+    }
   }
-  c += vec3(0.75, 0.8, 0.95) * min(glint * 200.0, 0.03);     // 波峰帶一點天光
+  c += vec3(0.75, 0.8, 0.95) * uAmb * min(glint * 200.0, 0.03);     // 波峰帶一點天光
   // ---- 氛圍：燈在霧裡暈開、貼著水面的霧一團一團慢慢飄、越往前天越亮
-  vec3 g4 = textureLod(tPlate, pUv, 4.0).rgb, g6 = textureLod(tPlate, pUv, 6.0).rgb;
+  vec4 G4 = textureLod(tPlate, pUv, 4.0), G6 = textureLod(tPlate, pUv, 6.0); vec3 g4 = G4.rgb, g6 = G6.rgb;
   float farK = 1.0 - exp(-mistD * 0.05);
-  float halo = max(g4.r - g4.b - 0.03, 0.0) * 0.55 + max(g6.r - g6.b - 0.02, 0.0) * 1.0;
+  float halo = mix(max(g4.r - g4.b - 0.03, 0.0) * 0.55 + max(g6.r - g6.b - 0.02, 0.0) * 1.0, (G4.a * 0.55 + G6.a) * 0.3, uRelit);
   c += vec3(1.0, 0.72, 0.44) * halo * uHalo * (0.45 + 0.9 * farK) * (1.0 - smoothstep(0.55, 1.0, c.r)) * (1.0 + 0.07 * sin(uTime * 0.43));
   vec2 mq = mistP.xz * 0.2 + vec2(uTime * 0.017, -uTime * 0.03);
   float mn = smoothstep(0.34, 0.78, fbm(mq) + 0.1 * sin(uTime * 0.09 + mistP.z * 0.27));
@@ -198,8 +255,8 @@ void main(){
   float wisp = pow(clamp(1.0 - abs(2.0 * wv - 1.0) * 1.7, 0.0, 1.0), 2.2);
   float hw = (mistP.y - 1.25) / 0.95;
   dens += wisp * exp(-hw * hw) * farK * farK * uMist * 0.5;
-  c = mix(c, mix(vec3(0.38, 0.39, 0.5), g6 * 1.45 + 0.03, 0.6), clamp(dens, 0.0, 0.55));
-  c = mix(c, c * vec3(1.08, 1.02, 0.94) + vec3(0.014, 0.007, 0.0), uDawn * 0.7);   // 破曉：冷色慢慢讓出一點暖
+  c = mix(c, mix(vec3(0.38, 0.39, 0.5) * uAmb, g6 * 1.45 + 0.03 * uAmb, 0.6), clamp(dens, 0.0, 0.55));
+  c = mix(c, c * vec3(1.08, 1.02, 0.94) + vec3(0.014, 0.007, 0.0), uDawn * 0.7 * (1.0 - uRelit));   // 破曉：冷色慢慢讓出一點暖（有分層打光時由光本身來變，這裡不再疊）
   if (uLive > 0.5) {
     // 燭火：暖而亮的地方各自微微明滅（每一小塊畫面有自己的節奏）
     float warm = smoothstep(0.08, 0.3, c.r - c.b) * smoothstep(0.35, 0.8, c.r);
@@ -207,6 +264,19 @@ void main(){
     float fl = (vn(pUv * vec2(20.0, 13.0) + vec2(uTime * 1.3, -uTime * 0.9)) - 0.5) * 1.2 + (vn(pUv * vec2(11.0, 7.0) - vec2(uTime * 2.3, uTime * 1.9) + 4.0) - 0.5) * 0.8;
     c *= 1.0 + warm * 0.035 * fl;
   }
+  if (uView > 0.5) {   // 拆解模式：把平常看不到的中間資料畫出來
+    if (uView < 1.5) {        // 深度：每個像素離鏡頭多遠（底圖就是照這個攤成立體的面）
+      float dn = 1.0 - exp(-length(vWorld - cameraPosition) * 0.07);
+      c = mix(mix(vec3(1.0, 0.82, 0.5), vec3(0.85, 0.3, 0.35), smoothstep(0.0, 0.45, dn)), vec3(0.08, 0.1, 0.3), smoothstep(0.35, 1.0, dn)) * (0.75 + 0.25 * fract(dn * 24.0));
+    } else if (uView < 2.5) { // 水面遮罩與「離岸多遠」：倒影的位移照它收斂到零
+      float e = texture2D(tEdge, pUv).r;
+      c = mix(c * 0.22, mix(vec3(0.95, 0.5, 0.2), vec3(0.15, 0.55, 0.9), smoothstep(0.5, 0.98, e)), step(0.5, m) * 0.85);
+    } else {                  // 漣漪模擬：128×512 的高度場，藍是凹、橘是凸
+      c *= 0.2;
+      if (m > 0.5) { vec2 su = (wp - uDomain.xy) / uDomain.zw; if (su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) { float hh = texture2D(tSim, su).r * 14.0; vec2 gq = abs(fract(su * vec2(16.0, 64.0)) - 0.5); c = vec3(0.1, 0.12, 0.16) + vec3(1.0, 0.55, 0.2) * max(hh, 0.0) + vec3(0.2, 0.55, 1.0) * max(-hh, 0.0) + 0.06 * step(0.47, max(gq.x, gq.y)); } }
+    }
+  }
+  if (uWire > 0.5) { vec2 gq = vUv * uGrid / 4.0, gd = abs(fract(gq - 0.5) - 0.5) / fwidth(gq); c = mix(c, vec3(1.0, 0.78, 0.5), 0.5 * (1.0 - smoothstep(0.0, 1.2, min(gd.x, gd.y)))); }
   float a = uAlpha;
   if (uFeather > 0.5) { vec2 e = min(pUv, 1.0 - pUv); a *= smoothstep(0.0, 0.035, min(e.x, e.y)); }
   gl_FragColor = vec4(finish(c, gl_FragCoord.xy / uRes, uAspect, uSeed), a);
@@ -245,7 +315,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const ink = new THREE.Color(INK);
   renderer.setClearColor(ink, 1);
   renderer.toneMapping = THREE.NoToneMapping;
-  renderer.autoClear = false;
+  renderer.autoClear = false; renderer.info.autoReset = false;
   const rand = mulberry(20261126);
   const camera = new THREE.PerspectiveCamera(38, 1.6, 0.1, 600);
   const camPos = new THREE.Vector3(-0.95, 1.12, 5.3), camTgt = new THREE.Vector3(0.75, 1.0, -5.7);
@@ -274,7 +344,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const fsMesh = new THREE.Mesh(fsGeo, simMat); fsMesh.frustumCulled = false;
   const fsScene = new THREE.Scene(); fsScene.add(fsMesh);
   const dropQueue = [];
-  const stats = { frames: 0, simSteps: 0, resets: 0, probes: 0, lastProbe: null, simOK, plates: 0 };
+  const stats = { frames: 0, simSteps: 0, resets: 0, probes: 0, lastProbe: null, simOK, plates: 0, relitStations: 0, relights: 0 };
 
   function clearSim() {
     renderer.setClearColor(0x000000, 0);
@@ -319,7 +389,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   /* 底圖：每一站一張圖、一張距離圖、一張水面遮罩 */
   const shared = {
     tSim: { value: null }, uDomain: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, DOMAIN.w, DOMAIN.l) }, uSimTexel: { value: new THREE.Vector2(1 / SIM_W, 1 / SIM_H) },
-    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 },
+    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
     uRight: { value: new THREE.Vector3(1, 0, 0) }, uFwd: { value: new THREE.Vector3(0, 0, -1) },
   };
   let set = null;          // { dev, p, meta, stations: [...沿水路排好], extra: {...}, prow }
@@ -443,13 +513,66 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       const [img, msk, px] = await Promise.all([loadImage(asset(`${set.dev}-${st.name}.jpg`)), loadImage(asset(`${set.dev}-${st.name}-m.png`)), loadPixels(asset(`${set.dev}-${st.name}-d.png`))]);
       const mat = new THREE.ShaderMaterial({
         vertexShader: PLATE_VERT, fragmentShader: PLATE_FRAG, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true,
-        uniforms: { ...shared, tPlate: { value: tex(img, true, true) }, tMask: { value: tex(msk) }, tEdge: { value: edgeTex(msk) }, tGlow: { value: glowTex(img) }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) }, ...plateBasis(st), uAlpha: { value: 1 }, uFeather: { value: 0 } },
+        uniforms: { ...shared, tPlate: { value: tex(img, true, true) }, tMask: { value: tex(msk) }, tEdge: { value: edgeTex(msk) }, tGlow: { value: glowTex(img) }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) }, ...plateBasis(st), uAlpha: { value: 1 }, uFeather: { value: 0 }, uRelit: { value: 0 }, uGrid: { value: new THREE.Vector2(st.grid[0], st.grid[1]) } },
       });
+      st.plateTex = mat.uniforms.tPlate.value;
       const mesh = new THREE.Mesh(buildGeometry(st, px, msk), mat); mesh.frustumCulled = false;
       st.mesh = mesh; stats.plates++;
     })();
     return st.loading;
   }
+  /* 分層打光 */
+  const relightMat = new THREE.ShaderMaterial({
+    vertexShader: FS_TRI, fragmentShader: RELIGHT_FRAG, depthTest: false, depthWrite: false,
+    uniforms: { tSky: { value: null }, tSun: { value: null }, tLan: { value: null }, tWin: { value: null }, uWSky: { value: new THREE.Vector3() }, uWSun: { value: new THREE.Vector3() }, uWLan: { value: new THREE.Vector3() }, uWWin: { value: new THREE.Vector3() }, uExpo: { value: 1 } },
+  });
+  const lowMem = (navigator.deviceMemory || 8) <= 2;
+  const light = { tod: TOD_DEFAULT, want: TOD_DEFAULT, manual: null, solo: null, key: '', on: false };
+  function loadLayers(st) {   // 只替鏡頭附近的站載四層（每站多四張圖）；離開之後釋放，回來再從瀏覽器快取取
+    if (st.lit || st.layersLoading || st.layersFailed) return;
+    const token = loadToken, dev = set.dev;
+    st.layersLoading = Promise.all(LAYERS.map((g) => loadImage(asset(`${dev}-${st.name}-${g}.jpg`)).then((im) => (im.decode ? im.decode().then(() => im, () => im) : im)))).then((imgs) => {
+      st.layersLoading = null;
+      if (token !== loadToken || !st.mesh || !st.wantLayers) return;
+      st.layerTex = imgs.map((im) => tex(im));
+      st.lit = new THREE.WebGLRenderTarget(imgs[0].naturalWidth, imgs[0].naturalHeight, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      st.lit.texture.colorSpace = THREE.NoColorSpace; st.litKey = ''; stats.relitStations++;
+      if (!moving && ready) render();
+    }).catch((e) => { st.layersLoading = null; st.layersFailed = true; console.warn(e); });
+  }
+  function dropLayers(st) {
+    st.wantLayers = false;
+    if (!st.lit) return;
+    for (const t of st.layerTex) t.dispose();
+    st.lit.dispose(); st.lit = null; st.layerTex = null; stats.relitStations--;
+    if (st.mesh) { st.mesh.material.uniforms.tPlate.value = st.plateTex; st.mesh.material.uniforms.uRelit.value = 0; }
+  }
+  function relight(st) {
+    if (!st.lit || st.litKey === light.key) return;
+    const u = relightMat.uniforms;
+    u.tSky.value = st.layerTex[0]; u.tSun.value = st.layerTex[1]; u.tLan.value = st.layerTex[2]; u.tWin.value = st.layerTex[3];
+    fsMesh.material = relightMat;
+    renderer.setRenderTarget(st.lit); renderer.render(fsScene, fsCam); renderer.setRenderTarget(null);
+    st.litKey = light.key; stats.relights++;
+    st.mesh.material.uniforms.tPlate.value = st.lit.texture; st.mesh.material.uniforms.uRelit.value = 1;
+  }
+  function updateLight(dt) {
+    light.on = !!(set && set.meta.layers) && renderer.capabilities.isWebGL2 && !lowMem && !api.noRelight;
+    light.want = light.manual != null ? light.manual : light.on ? autoTod() : TOD_DEFAULT;
+    light.tod = dt > 0 ? lerp(light.tod, light.want, 1 - Math.exp(-dt * 2.6)) : light.want;
+    if (Math.abs(light.tod - light.want) < 0.0015) light.tod = light.want;
+    const L = lightAt(light.on ? light.tod : TOD_DEFAULT), u = relightMat.uniforms, s = light.solo;
+    const on = (g) => (s && s !== g ? 0 : 1), ex = s ? 1 : L.expo;
+    u.uWSky.value.set(L.tint[0], L.tint[1], L.tint[2]).multiplyScalar((s === 'sky' ? 1 : L.sky) * on('sky')); u.uWSun.value.setScalar((s === 'sun' ? 1.5 : L.sun) * on('sun'));
+    u.uWLan.value.setScalar((s === 'lan' ? 1 : L.lan) * on('lan')); u.uWWin.value.setScalar((s === 'win' ? 1 : L.win) * on('win')); u.uExpo.value = ex;
+    light.key = [u.uWSky.value.x, u.uWSky.value.y, u.uWSky.value.z, u.uWSun.value.x, u.uWLan.value.x, u.uWWin.value.x, ex].map((v) => v.toFixed(3)).join();
+    // 霧、水面上的天光、船頭：跟著環境光的量與色走（深夜的霧不該自己發亮）
+    const amb = Math.min(L.sky * L.expo + 0.25 * L.sun * L.expo, 2.2);
+    shared.uAmb.value.set(L.tint[0], L.tint[1], L.tint[2]).multiplyScalar(0.12 + 0.88 * amb);
+    shared.uLamp.value = L.lan * L.expo;
+    spriteMat.uniforms.uTone.value = 0.8 * (0.45 + 0.55 * Math.min(amb, 1.7));
+  }
+
   const spriteMat = new THREE.ShaderMaterial({
     vertexShader: SPRITE_VERT, fragmentShader: SPRITE_FRAG, transparent: true, depthTest: false, depthWrite: false,
     uniforms: { tMap: { value: null }, uRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uSeed: shared.uSeed, uAspect: shared.uAspect, uRes: shared.uRes, uTone: { value: 0.8 }, uBlur: { value: new THREE.Vector2(0.007, 0.0095) } },
@@ -467,7 +590,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (meta.boat) { bowW.fromArray(meta.boat.bow); sternW.fromArray(meta.boat.stern); }
     await loadStation(set.stations[0]);
     if (token !== loadToken) return;
-    if (old) for (const s of [...old.stations, ...old.extra]) if (s.mesh) { s.mesh.geometry.dispose(); s.mesh.material.uniforms.tPlate.value.dispose(); s.mesh.material.uniforms.tMask.value.dispose(); s.mesh.material.uniforms.tEdge.value.dispose(); s.mesh.material.uniforms.tGlow.value.dispose(); s.mesh.material.dispose(); }
+    if (old) for (const s of [...old.stations, ...old.extra]) if (s.mesh) { dropLayers(s); s.mesh.geometry.dispose(); s.plateTex.dispose(); s.mesh.material.uniforms.tMask.value.dispose(); s.mesh.material.uniforms.tEdge.value.dispose(); s.mesh.material.uniforms.tGlow.value.dispose(); s.mesh.material.dispose(); }
     if (set.prow) loadImage(asset(`${dev}-prow.png`)).then((im) => { if (token === loadToken) { spriteMat.uniforms.tMap.value = tex(im); sprite.visible = true; } }).catch(() => {});
     // 其餘的站照水路順序在背景載入；捲到還沒載好的地方，先用最近一張已經有的
     (async () => { for (const s of set.stations) { if (token !== loadToken) return; try { await loadStation(s); } catch (e) { console.warn(e); } } })();
@@ -480,6 +603,10 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const wantPos = new THREE.Vector3(), wantTgt = new THREE.Vector3();
   let parallax = 0, focusD = 9, dbgCam = null, prowA = 0;
   const finePointer = matchMedia('(pointer: fine)').matches;
+  function autoTod() {   // 沒有手動調的時候：頁首是破曉前，沿水路往前天色一點一點開
+    const a = smooth(clamp01(prog.a)), b = clamp01(prog.b), c = smooth(clamp01(prog.c));
+    return TOD_DEFAULT + (0.2 * smooth(b) + 0.07 * c) * a;
+  }
   function computePose() {   // 與算底圖時用的是同一組公式（blender/render_plates.py 的 pose()）
     const p = set ? set.p : 0;
     const a = smooth(clamp01(prog.a)), b = clamp01(prog.b), c = smooth(clamp01(prog.c));
@@ -502,6 +629,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   }
   const eye = new THREE.Vector3(), lookAt = new THREE.Vector3(), fwd = new THREE.Vector3();
   let roll = 0, viewTan = 0.3;
+  const peek = { x: 0, y: 0, k: 0, on: false, px: null };   // 拆解模式的側移量（公尺）
   function applyCamera() {
     eye.copy(camPos); lookAt.copy(camTgt); roll = 0;
     if (moving && !dbgCam) { // 船身的微晃：只轉不移——純轉動不產生視差，停在站上的畫面仍是原封不動的算圖
@@ -511,6 +639,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     }
     let fov = camFov, plateAspect = set ? set.stations[0].aspect : 1.6, ov = 1.08;
     if (dbgCam) { eye.fromArray(dbgCam.p); lookAt.fromArray(dbgCam.t); fov = dbgCam.f; }
+    else if (peek.k > 0.001) { const r = shared.uRight.value; eye.addScaledVector(r, peek.x * peek.k); eye.y += peek.y * peek.k; }
     // 底圖比畫面多算了一圈；畫面比底圖還寬的時候，把視角收窄到蓋得滿
     const th = Math.tan(fov * Math.PI / 360), margin = dbgCam ? 0 : 0.014;
     viewTan = Math.min(th, (th * ov * plateAspect - margin) / camera.aspect, th * ov - margin * 0.5);
@@ -542,10 +671,18 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
 
   function render() {
     if (!ready || !set) return;
+    renderer.info.reset();
     applyCamera();
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     shared.uRes.value.copy(size); shared.uAspect.value = camera.aspect; shared.uSeed.value = moving ? (stats.frames % 61) / 61 : 0.37;
     shared.tSim.value = simA.texture; shared.uLive.value = moving ? 1 : 0;
+    const [A0, B0] = layers();
+    if (light.on) {
+      const S = set.stations, ia = S.indexOf(A0), near = new Set([A0, B0, ia >= 0 ? S[ia + 2] : null, ia > 0 ? S[ia - 1] : null]);
+      for (const s of [...S, ...set.extra]) { if (s === A0 || s === B0) { s.wantLayers = true; if (s.mesh) loadLayers(s); } else if (near.has(s) && s) { s.wantLayers = true; if (s.mesh && !api.busy) loadLayers(s); } else if (s.lit || s.wantLayers) dropLayers(s); }
+      for (const s of [A0, B0]) if (s && s.lit) relight(s);
+      for (const s of near) if (s && s.lit && s !== A0 && s !== B0 && s.litKey === '') relight(s);
+    } else if (set) for (const s of [...set.stations, ...set.extra]) if (s.lit || s.wantLayers) dropLayers(s);
     const [A, B, w0, t = 0] = layers(), w = api.solo === 1 ? 0 : api.solo === 2 ? (B ? 1 : 0) : w0, atB = t > 0.996;   // 還沒到下一站之前，前一張要一直墊在底下：下一張往回投影時蓋不滿畫面四邊   // solo：除錯用，只畫其中一張
     renderer.setRenderTarget(null); renderer.clear();
     for (const sc of scenes) sc.clear();
@@ -555,7 +692,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       renderer.clearDepth();
       B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
     }
-    if (sprite.visible && set.prow && !dbgCam && prowShow > 0.01) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
+    if (sprite.visible && set.prow && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
       const pr = set.prow, b = pr.box, sx = pr.tan * pr.aspect / (viewTan * camera.aspect), sy = pr.tan / viewTan;
       const yaw = Math.atan2(lookAt.x - eye.x, eye.z - lookAt.z), yaw0 = Math.atan2(camTgt.x - camPos.x, camPos.z - camTgt.z);
       const low = set.p ? 0.13 : 0.05;   // 壓低一點：只露出艏尖，直式畫面尤其不能佔掉正中央
@@ -571,6 +708,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   function update(dt) {
     time += dt; shared.uTime.value = time;
     const fov = computePose();
+    updateLight(dt);
+    peek.k = lerp(peek.k, peek.on ? 1 : 0, 1 - Math.exp(-dt * 4));
+    if (peek.on) { const tx = peek.px != null ? peek.px * 0.55 : Math.sin(time * 0.55) * 0.42, ty = peek.px != null ? 0 : Math.sin(time * 0.37) * 0.06; peek.x = lerp(peek.x, tx, 1 - Math.exp(-dt * 5)); peek.y = lerp(peek.y, ty, 1 - Math.exp(-dt * 5)); }
     const key = `${prog.a.toFixed(4)},${prog.b.toFixed(4)},${prog.c.toFixed(4)}`;
     if (key !== progKey) { progKey = key; lastProgAt = time; }
     let tPos = wantPos, tTgt = wantTgt, tFov = fov;
@@ -605,7 +745,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     }
   }
   function snapCamera() {
-    camFov = computePose(); camPos.copy(wantPos); camTgt.copy(wantTgt); prowShow = prowA;
+    camFov = computePose(); camPos.copy(wantPos); camTgt.copy(wantTgt); prowShow = prowA; updateLight(0);
     if (set) { const s = nearestStation(wantPos); if (s && !moving) { camPos.copy(s.p3); camTgt.copy(s.t3); camFov = s.fov; } }
   }
   function settleStill() { // 減少動態：預先推進出一張靜止但有微波的畫面
@@ -624,9 +764,18 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   }
 
   /* 尺寸 */
+  // 畫質調節：連續量到每幀超過 24 毫秒，就把畫布的像素倍率降一級（2 → 1.75 → … → 0.75）。只降不升，避免來回跳
+  let prCap = 2; const gov = { acc: 0, n: 0, slow: 0 }, pinned = window.CANAL_QUALITY === 'high', quality = { level: 0, pr: 1 };
+  function govern(dt) {
+    if (pinned || time < 3) return;
+    gov.acc += dt; if (++gov.n < 45) return;
+    const avg = gov.acc / gov.n; gov.acc = gov.n = 0;
+    if (avg <= 0.024) { gov.slow = 0; return; }
+    if (++gov.slow >= 2 && prCap > 0.75) { prCap = Math.max(0.75, Math.min(prCap, window.devicePixelRatio || 1) - 0.25); quality.level++; gov.slow = 0; resize(); }
+  }
   function resize() {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-    const pr = Math.min(window.devicePixelRatio || 1, 2);
+    const pr = Math.min(window.devicePixelRatio || 1, prCap); quality.pr = +pr.toFixed(2);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -641,7 +790,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     raf = requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     if (covered || document.hidden || dt <= 0) return;
-    update(dt); render();
+    update(dt); render(); govern(dt);
   }
   function start() {
     cancelAnimationFrame(raf);
@@ -678,9 +827,17 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     setProgress(p) { prog = p; },
     setCovered(v) { covered = v; },
     setReducedMotion(v) { moving = !v; start(); },
-    probe, stats, quality: { level: 0 }, _shared: shared,
+    probe, stats, quality, _shared: shared, noRelight: false, busy: false,
+    // 時段：0 深夜、0.35 破曉前、1 日出；傳 null 回到「跟著捲動走」
+    setTod(v) { light.manual = v == null ? null : clamp01(+v); if (!moving && ready) { updateLight(0); render(); requestAnimationFrame(() => { if (!moving) render(); }); } },
+    get light() { return { tod: +light.tod.toFixed(3), want: +light.want.toFixed(3), manual: light.manual, on: light.on, solo: light.solo, relit: stats.relitStations || 0 }; },
+    // 拆解模式：view = 0 成品、1 深度、2 水面遮罩、3 漣漪模擬；solo = 只看其中一層光；wire = 疊上深度網格的線框
+    setView({ view = 0, solo = null, wire = false, peek: pk = false, px = null } = {}) { shared.uView.value = view; light.solo = LAYERS.includes(solo) ? solo : null; api.wire = !!wire; shared.uWire.value = wire ? 1 : 0; peek.on = !!pk && moving; peek.px = px; if (!moving && ready) { updateLight(0); render(); } },
+    wire: false,
+    get gpu() { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); },
+    get renderInfo() { const i = renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries }; },
     debugCam: (p, t, f = 40, focus = 0) => { dbgCam = p ? { p, t, f, focus } : null; if (!moving && ready) render(); },
-    info: () => ({ sim: [SIM_W, SIM_H], drawing: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(), time, moving, set: set ? set.dev : null, plates: stats.plates, station: api.station, blend: api.blend, leg: api.leg }),
+    info: () => ({ sim: [SIM_W, SIM_H], drawing: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(), pr: api.quality.pr, quality: api.quality.level, time, moving, set: set ? set.dev : null, plates: stats.plates, station: api.station, blend: api.blend, leg: api.leg }),
   };
   return api;
 }

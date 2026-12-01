@@ -546,6 +546,50 @@ def aux(s, name):
     Image.fromarray(np.dstack([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), Wg])).save(os.path.join(POUT, '%s-%s-d.png' % (DEVICE, name)), optimize=True)
     _, Wm = cast(RW, RH, False); Image.fromarray(Wm).save(os.path.join(POUT, '%s-%s-m.png' % (DEVICE, name)), optimize=True)
     print('aux', name, GW, GH, round(time.time() - t_, 1), 's'); return GW, GH, th
+# ---------------------------------------------------------------- 4b. 分層算光（light groups）
+# 同一次算圖把光拆成四層各存一張：sky 天光（全景天空＋破曉前的冷色平行光）、sun 日出的第一道暖光、lan 提燈、win 紙窗。
+# 四層都是線性的光量，網頁端各自乘上權重再相加、再過底片曲線——同一組底圖可以從深夜一路調到日出，不必重算
+import bmesh
+LG = ('sky', 'sun', 'lan', 'win')
+LG_MATS = dict(lan=('glow_lantern', 'glow_lantern_lo', 'glow_boat', 'glow_ember', 'glow_prow'), win=('paper_glow', 'paper_glow_a', 'paper_glow_c', 'glow_room'))
+sc.render.engine = 'CYCLES'
+_vl = sc.view_layers[0]
+for g_ in LG: _vl.lightgroups.add(name=g_)
+PROW_PARTS = [OB['prow']]
+def split_emit(ob):   # 光群組是掛在物件上的：把發光的面從大網格裡拆出來，各成一個物件
+    me = ob.data; slots = [m.name if m else '' for m in me.materials]
+    mi_ = np.empty(len(me.polygons), dtype=np.int32); me.polygons.foreach_get('material_index', mi_)
+    gone = set()
+    for g_, names in LG_MATS.items():
+        idx = {i for i, n in enumerate(slots) if n in names}
+        if not idx or not np.isin(mi_, list(idx)).any(): continue
+        me2 = me.copy(); bm = bmesh.new(); bm.from_mesh(me2)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in idx], context='FACES'); bm.to_mesh(me2); bm.free()
+        ob2 = ob.copy(); ob2.data = me2; ob2.name = '%s_%s' % (ob.name, g_); sc.collection.objects.link(ob2); ob2.lightgroup = g_; gone |= idx
+        if ob is OB['prow']: PROW_PARTS.append(ob2)
+    if gone:
+        bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in gone], context='FACES'); bm.to_mesh(me); bm.free()
+for n_ in OBN: split_emit(OB[n_])
+w.lightgroup = 'sky'; so.lightgroup = 'sky'
+# 日出：太陽從水路遠端偏左、很低的角度照過來——右岸的二樓與屋頂、樹梢先亮，霧裡拉出光束；左岸還在影子裡
+sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 2.4)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(2.0)
+so2 = bpy.data.objects.new('sunrise', sun2); sc.collection.objects.link(so2); so2.lightgroup = 'sun'
+from mathutils import Vector as _V
+_el = math.radians(float(os.environ.get('SUN_EL', 7.5))); _az = math.radians(float(os.environ.get('SUN_AZ', 20.0)))
+so2.rotation_euler = _V((math.sin(_az) * math.cos(_el), -math.cos(_az) * math.cos(_el), -math.sin(_el))).to_track_quat('-Z', 'Y').to_euler()
+_vl.cycles.denoising_store_passes = True
+sc.render.compositor_device = 'CPU'
+CNG = bpy.data.node_groups.new('layers', 'CompositorNodeTree'); sc.compositing_node_group = CNG
+_rl = CNG.nodes.new('CompositorNodeRLayers'); _rl.scene = sc; _rl.layer = _vl.name; CFO = {}
+for g_ in LG:
+    dn_ = CNG.nodes.new('CompositorNodeDenoise'); CNG.links.new(_rl.outputs['Combined_' + g_], dn_.inputs['Image'])
+    CNG.links.new(_rl.outputs['Denoising Normal'], dn_.inputs['Normal']); CNG.links.new(_rl.outputs['Denoising Albedo'], dn_.inputs['Albedo'])
+    fo_ = CNG.nodes.new('CompositorNodeOutputFile'); fo_.directory = POUT; fo_.format.media_type = 'IMAGE'; fo_.format.file_format = 'OPEN_EXR'; fo_.format.color_depth = '32'; fo_.format.color_mode = 'RGB'
+    fo_.file_output_items.clear(); fo_.file_output_items.new('RGBA', g_); CNG.links.new(dn_.outputs[0], fo_.inputs[0]); CFO[g_] = fo_
+_go = CNG.nodes.new('NodeGroupOutput'); CNG.interface.new_socket(name='Image', in_out='OUTPUT', socket_type='NodeSocketColor'); CNG.links.new(_rl.outputs['Image'], _go.inputs[0])
+def enc_layer(x):   # 線性光量 → 8 位元：x/(x+1) 再開 2.2 次方。暗部有足夠的階數、很亮的燈芯也不會被切掉；網頁端反過來解
+    x = np.maximum(x, 0); return (x / (x + 1.0)) ** (1 / 2.2)
 cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co); sc.camera = co
 cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 24.0; cam.clip_start = 0.1; cam.clip_end = 400
 cam.dof.use_dof = True; cam.dof.aperture_fstop = float(os.environ.get('FSTOP', 2.8))
@@ -578,23 +622,36 @@ for name in WANT:
     d = Vector((s['tgt'][0] - s['pos'][0], -(s['tgt'][2] - s['pos'][2]), s['tgt'][1] - s['pos'][1])); co.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.lens = 12.0 / (math.tan(math.radians(s['fov']) / 2) * OV); cam.dof.focus_distance = s['focus']; PROW = name == 'prow'
     pr = OB['prow']; yaw = -math.atan2(s['tgt'][0] - s['pos'][0], s['pos'][2] - s['tgt'][2]) * 0.7
-    if PROW: pr.location = (s['pos'][0] + lerp(0.5, 0.2, PORT), -(s['pos'][2] - 0.7), -0.42 - 0.14 * PORT - (1 - s['pa']) * 1.6); pr.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
-    else: pr.location = (0, -40, -30)
+    for q_ in PROW_PARTS:
+        if PROW: q_.location = (s['pos'][0] + lerp(0.5, 0.2, PORT), -(s['pos'][2] - 0.7), -0.42 - 0.14 * PORT - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
+        else: q_.location = (0, -40, -30)
+    so2.hide_render = PROW   # 船頭那張只存一張合成好的（破曉前的光）：日出那盞不算進去
+    for g_ in LG: CFO[g_].file_name = '_%s-%s-' % (DEVICE, name)
     for o_ in bpy.data.objects:
-        if o_.type == 'MESH' and o_ is not pr: o_.visible_camera = not PROW   # 船頭那張：其餘的東西照樣打光、但不入鏡
+        if o_.type == 'MESH' and o_ not in PROW_PARTS: o_.visible_camera = not PROW   # 船頭那張：其餘的東西照樣打光、但不入鏡
     sc.render.film_transparent = PROW; sc.render.image_settings.color_mode = 'RGBA'
     exr = os.path.join(POUT, '_%s-%s.exr' % (DEVICE, name)); sc.render.filepath = exr
     bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(exr); a = np.empty(RW * RH * 4, dtype=np.float32); im.pixels.foreach_get(a); a = a.reshape(RH, RW, 4)[::-1].copy(); bpy.data.images.remove(im); al = a[:, :, 3].copy(); a = a[:, :, :3]
     if PROW: a = np.where(al[..., None] > 0.004, a / np.maximum(al, 0.004)[..., None], 0.0).astype(np.float32)
+    def _exr(pth):
+        im_ = bpy.data.images.load(pth); q_ = np.empty(RW * RH * 4, dtype=np.float32); im_.pixels.foreach_get(q_); bpy.data.images.remove(im_); return np.maximum(q_.reshape(RH, RW, 4)[::-1, :, :3], 0).copy()
+    LAY = {}
+    if not PROW:   # 預設的那張（破曉前）＝天光＋提燈＋紙窗三層降噪後相加；日出那層預設不開
+        LAY = {g_: _exr(os.path.join(POUT, '_%s-%s-%s.exr' % (DEVICE, name, g_))) for g_ in LG}
+        a = LAY['sky'] + LAY['lan'] + LAY['win']
     lum = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
     if not EXPO: EXPO = float(os.environ.get('AUTO', 0.05)) / max(float(np.percentile(lum, 55)), 1e-6); print('auto exposure', EXPO)
-    x = a * EXPO
-    br = np.maximum(x - 0.5, 0) * np.clip((x - 0.5) / 0.5, 0, 1); sm = br.reshape(RH // 4, 4, RW // 4, 4, 3).mean((1, 3))   # 亮的燈與窗在霧裡暈開
-    glow = 0.45 * blur(sm, 3) + 0.35 * blur(sm, 10) + 0.2 * blur(sm, 28)
     from PIL import Image as _I
-    gl = np.dstack([np.asarray(_I.fromarray(np.ascontiguousarray(glow[:, :, k_]).astype(np.float32), 'F').resize((RW, RH), _I.BILINEAR)) for k_ in range(3)])
-    x = x + gl * float(os.environ.get('BLOOM', 0.5))
+    def bloomed(x):
+        br = np.maximum(x - 0.5, 0) * np.clip((x - 0.5) / 0.5, 0, 1); sm = br.reshape(RH // 4, 4, RW // 4, 4, 3).mean((1, 3))   # 亮的燈與窗在霧裡暈開
+        glow = 0.45 * blur(sm, 3) + 0.35 * blur(sm, 10) + 0.2 * blur(sm, 28)
+        gl = np.dstack([np.asarray(_I.fromarray(np.ascontiguousarray(glow[:, :, k_]).astype(np.float32), 'F').resize((RW, RH), _I.BILINEAR)) for k_ in range(3)])
+        return x + gl * float(os.environ.get('BLOOM', 0.5))
+    x = bloomed(a * EXPO)
+    for g_ in LAY:
+        _I.fromarray((np.clip(enc_layer(bloomed(LAY[g_] * EXPO)), 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(POUT, '%s-%s-%s.jpg' % (DEVICE, name, g_)), quality=int(os.environ.get('JPGQL', 88 if g_ == 'sky' else 84)), subsampling=0)
+        if os.environ.get('KEEP_EXR', '0') != '1': os.remove(os.path.join(POUT, '_%s-%s-%s.exr' % (DEVICE, name, g_)))
     c = film(x); l = c @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
     c = l[..., None] * 0.08 + c * 0.92
     tt = np.clip((l - 0.06) / 0.54, 0, 1); tt = tt * tt * (3 - 2 * tt)
@@ -609,7 +666,7 @@ for name in WANT:
         Image.fromarray(c8).save(os.path.join(POUT, '%s-%s.jpg' % (DEVICE, name)), quality=int(os.environ.get('JPGQ', 86)), subsampling=0)
         gw_, gh_, th_ = aux(s, name)
         meta.setdefault('stations', {})[name] = dict(pos=[round(v, 4) for v in s['pos']], tgt=[round(v, 4) for v in s['tgt']], fov=round(s['fov'], 3), focus=round(s['focus'], 2), tan=round(th_, 5), aspect=round(RW / RH, 5), grid=[gw_, gh_], path=name[0] in 'habc' and name not in ('boat',), w=RW, h=RH)
-    meta['exposure'] = EXPO; meta['boat'] = dict(bow=[round(float(v), 3) for v in bw((0, 0, -BL / 2 * 0.8))], stern=[round(float(v), 3) for v in bw((0, 0, BL / 2 * 0.8))])
+    meta['layers'] = list(LG); meta['exposure'] = EXPO; meta['boat'] = dict(bow=[round(float(v), 3) for v in bw((0, 0, -BL / 2 * 0.8))], stern=[round(float(v), 3) for v in bw((0, 0, BL / 2 * 0.8))])
     json.dump(meta, open(mpath, 'w'), separators=(',', ':'))
     print('rendered', name, RW, RH, RSPP, 'spp', round(time.time() - t0_, 1), 's', 'median', float(np.median(lum)), 'p99', float(np.percentile(lum, 99)))
 print('plates done', round(time.time() - T0, 1), 's')

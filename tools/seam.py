@@ -6,7 +6,7 @@ ARGS=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
-        ctx=await b.new_context(viewport={"width":1538,"height":756},device_scale_factor=1, locale="zh-TW"); pg=await ctx.new_page()
+        ctx=await b.new_context(viewport={"width":1538,"height":756},device_scale_factor=1, locale="zh-TW"); await ctx.add_init_script("window.CANAL_QUALITY=\"high\""); pg=await ctx.new_page()
         await pg.goto("http://127.0.0.1:8765/index.html"); await pg.wait_for_function('window.__canal && document.querySelector("#canal").classList.contains("ready")',timeout=60000)
         await pg.wait_for_function("__canal.info().plates >= 4", timeout=120000)
         for sec,off in SECS:

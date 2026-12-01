@@ -12,6 +12,7 @@ async def settle(pg):   # 停下來之後鏡頭會靠到最近一站。軟體繪
     await pg.wait_for_timeout(1800)
 async def run(b, name, w, h, dpr, reduced):
     ctx = await b.new_context(viewport={"width":w,"height":h}, device_scale_factor=dpr, locale="zh-TW", reduced_motion="reduce" if reduced else "no-preference", has_touch=(w<500))
+    await ctx.add_init_script("window.CANAL_QUALITY=\"high\"")
     pg = await ctx.new_page(); logs=[]
     pg.set_default_timeout(180000)
     pg.on("console", lambda m: logs.append(m.type+": "+m.text) if "GL Driver" not in m.text else None)
@@ -30,6 +31,8 @@ async def run(b, name, w, h, dpr, reduced):
     # hero secondary -> rooms
     await pg.click("text=沿水路看客房"); await pg.wait_for_timeout(2500)
     R["roomsTop"]=await pg.evaluate("Math.round(document.querySelector('#rooms').getBoundingClientRect().top)")
+    await settle(pg)
+    await pg.screenshot(path=f"out/{name}-2rooms-head.png")
     await pg.evaluate("document.querySelector('.room').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(3500)
     await settle(pg)
     await pg.screenshot(path=f"out/{name}-2rooms.png")
@@ -80,6 +83,39 @@ async def run(b, name, w, h, dpr, reduced):
         land[hf]=await pg.evaluate("h=>Math.round(document.querySelector(h).getBoundingClientRect().top)", hf)
     R["links"]=land; R["linksOk"]=len(land)>=8 and all(-2<=v<=90 for v in land.values())
     await pg.evaluate("scrollTo(0,0)"); await pg.wait_for_timeout(800)
+    # 光線與拆解：每顆鈕都要有反應
+    D={}
+    D["dockVisible"]=await pg.evaluate("!document.querySelector('#dock').hidden && getComputedStyle(document.querySelector('#dock')).display!=='none'")
+    try: await pg.wait_for_function("__canal.light.on && __canal.light.relit>0", timeout=60000)
+    except Exception: pass
+    on = await pg.evaluate("__canal.light.on"); D["relight"]=on
+    setr = "v=>{const r=document.querySelector('#tod-range');r.value=v;r.dispatchEvent(new Event('input',{bubbles:true}))}"
+    if on:
+        await pg.wait_for_timeout(400); await pg.click("#tod-btn"); D["todOpen"]=await pg.evaluate("!document.querySelector('#tod').hidden")
+        await pg.evaluate(setr, 100); await pg.wait_for_timeout(600 if reduced else 3000)
+        D["todSunrise"]=await pg.evaluate("__canal.light"); D["clock"]=await pg.evaluate("document.querySelector('#tod-clock').textContent")
+        await pg.screenshot(path=f"out/{name}-7sunrise.png")
+        await pg.evaluate(setr, 0); await pg.wait_for_timeout(600 if reduced else 3000)
+        D["todNight"]=(await pg.evaluate("__canal.light"))["tod"]
+        await pg.screenshot(path=f"out/{name}-7night.png")
+        await pg.click("#tod-auto"); await pg.wait_for_timeout(600 if reduced else 3000); D["autoBack"]=await pg.evaluate("__canal.light.manual===null")
+        await pg.keyboard.press("Escape"); D["todClosedByEsc"]=await pg.evaluate("document.querySelector('#tod').hidden")
+    await pg.click("#lab-btn"); D["labOpen"]=await pg.evaluate("!document.querySelector('#lab').hidden")
+    views={}
+    for v in ("1","2","3","0"):
+        await pg.click(f"#lab [data-view='{v}']"); await pg.wait_for_timeout(1500); views[v]=await pg.evaluate("__canal._shared.uView.value")
+        if v!="0": await pg.screenshot(path=f"out/{name}-8view{v}.png")
+    D["views"]=views
+    if on:
+        solos={}
+        for g in ("sky","sun","lan","win",""):
+            await pg.click(f"#lab [data-solo='{g}']"); await pg.wait_for_timeout(900); solos[g or "all"]=await pg.evaluate("__canal.light.solo")
+        D["solos"]=solos
+    await pg.click("#lab .chk"); await pg.wait_for_timeout(700); D["wire"]=await pg.evaluate("__canal._shared.uWire.value")
+    await pg.wait_for_timeout(700); D["hud"]=await pg.evaluate("[...document.querySelectorAll('#hud dd')].map(e=>e.textContent)")
+    await pg.keyboard.press("Escape"); D["labClosedByEsc"]=await pg.evaluate("document.querySelector('#lab').hidden && __canal._shared.uView.value===0 && __canal._shared.uWire.value===0")
+    D["overflowX"]=await pg.evaluate("document.documentElement.scrollWidth - innerWidth")
+    R["dock"]=D
     R["finalProbe"]=await pg.evaluate("__canal.probe()"); R["stats"]=await pg.evaluate("__canal.stats"); R["info"]=await pg.evaluate("__canal.info()")
     R["fonts"]=await pg.evaluate("[...document.fonts].filter(f=>f.status=='loaded').map(f=>f.family+' '+f.weight+' '+f.style)")
     print("==",name, json.dumps(R, ensure_ascii=False, indent=1)); print("\n".join(logs[:10]))

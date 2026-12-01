@@ -141,6 +141,85 @@ if (canal) {
   document.addEventListener('visibilitychange', () => { if (actx && sndOn) (document.hidden ? actx.suspend() : actx.resume()); });
 } else sndBtn.hidden = true;
 
+/* ---------- 光線與拆解 ---------- */
+const dock = $('#dock');
+if (canal && dock) {
+  dock.hidden = false;
+  const todBox = $('#tod'), todBtn = $('#tod-btn'), todRange = $('#tod-range'), todAuto = $('#tod-auto'), todClock = $('#tod-clock');
+  const lab = $('#lab'), labBtn = $('#lab-btn'), labNote = $('#lab-note'), labWire = $('#lab-wire');
+  // 時段對到鐘點：03:40 深夜 → 06:40 日出（六點十分解纜）
+  const clock = (t) => { const m = Math.round(220 + t * 180); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const phase = (t) => (t < 0.18 ? '深夜' : t < 0.5 ? '破曉前' : t < 0.82 ? '天色漸開' : '日出');
+  let auto = true;
+  const showTod = (t) => { todClock.textContent = clock(t); todRange.setAttribute('aria-valuetext', `${clock(t)}，${phase(t)}`); };
+  const setAuto = (on) => { auto = on; todAuto.setAttribute('aria-pressed', String(on)); if (on) canal.setTod(null); };
+  todRange.addEventListener('input', () => { setAuto(false); const t = todRange.value / 100; canal.setTod(t); showTod(t); });
+  todAuto.addEventListener('click', () => { setAuto(!auto); if (!auto) canal.setTod(todRange.value / 100); });
+  const open = (btn, box, on) => { box.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  todBtn.addEventListener('click', () => { open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
+
+  const NOTES = {
+    v0: '街景是 Blender Cycles 離線算好的底圖；水的波動、霧、光暈、燭火的明滅在瀏覽器裡即時算。',
+    v1: '每一張底圖附一張距離圖。瀏覽器把底圖照距離攤成立體的面，鏡頭一側移，前後的東西就錯開——左右移動指標試試。',
+    v2: '藍色是水面。倒影的扭動越靠近石岸與船身越小（橘色），到邊上剛好是零，岸上的顏色不會被扯進水裡。',
+    v3: '128×512 格的高度場，每秒推進 50 步。滑過水面、簷滴、船身起伏都會在這裡落下一圈波。',
+    sky: '只留天光：實拍的陰天全景，加一道破曉前的冷色光。',
+    sun: '只留日出：很低的太陽從水路遠端照過來，先亮的是右岸的二樓和屋頂。',
+    lan: '只留提燈：每一盞的亮度、色溫都不同，約三成沒點。',
+    win: '只留紙窗：屋裡透出來的光。四層是同一次算圖分出來的，相加就是成品，權重可以即時調。',
+  };
+  const view = { view: 0, solo: null, wire: false, peek: false, px: null };   // peek：鏡頭側移，看得出底圖是立體的
+  const applyView = () => {
+    view.peek = view.view === 1 || view.wire;
+    canal.setView(view);
+    for (const b of $$('[data-view]', lab)) b.setAttribute('aria-checked', String(+b.dataset.view === view.view));
+    for (const b of $$('[data-solo]', lab)) b.setAttribute('aria-checked', String((b.dataset.solo || null) === view.solo));
+    labNote.textContent = view.solo ? NOTES[view.solo] : NOTES['v' + view.view];
+  };
+  for (const b of $$('[data-view]', lab)) b.addEventListener('click', () => { view.view = +b.dataset.view; if (view.view) view.solo = null; applyView(); });
+  for (const b of $$('[data-solo]', lab)) b.addEventListener('click', () => { view.solo = b.dataset.solo || null; if (view.solo) view.view = 0; applyView(); });
+  labWire.addEventListener('change', () => { view.wire = labWire.checked; applyView(); });
+
+  // 即時數據：只在面板開著的時候量
+  const hud = { fps: $('#hud-fps'), ms: $('#hud-ms'), res: $('#hud-res'), draw: $('#hud-draw'), st: $('#hud-st'), tod: $('#hud-tod'), gpu: $('#hud-gpu') };
+  let hudRaf = 0, hudLast = 0, hudAcc = 0, hudN = 0, hudMax = 0, hudShown = 0;
+  function hudTick(now) {
+    hudRaf = requestAnimationFrame(hudTick);
+    const dt = now - hudLast; hudLast = now;
+    if (dt > 0 && dt < 500) { hudAcc += dt; hudN++; hudMax = Math.max(hudMax, dt); }
+    if (now - hudShown < 500 || !hudN) return;
+    const i = canal.info(), r = canal.renderInfo, L = canal.light, still = !i.moving;
+    hud.fps.textContent = still ? '靜止' : `${Math.round(1000 * hudN / hudAcc)} fps`;
+    hud.ms.textContent = still ? '—' : `${(hudAcc / hudN).toFixed(1)} ms`; hud.ms.title = `這半秒裡最慢的一幀 ${hudMax.toFixed(0)} ms`;
+    hud.res.textContent = `${i.drawing[0]}×${i.drawing[1]}`; hud.res.title = `像素倍率 ${i.pr}${i.quality ? `（已自動降 ${i.quality} 級）` : ''}`;
+    hud.draw.textContent = `${r.calls} 次 · ${(r.triangles / 1000).toFixed(0)}k △`;
+    hud.st.textContent = i.station ? `${i.set}-${i.station}${i.blend > 0.01 && i.blend < 0.99 ? ` 疊 ${Math.round(i.blend * 100)}%` : ''}` : '—';
+    hud.tod.textContent = L.on ? `${clock(L.tod)} ${phase(L.tod)}` : '固定';
+    hudAcc = hudN = hudMax = 0; hudShown = now;
+  }
+  const setLab = (on) => {
+    open(labBtn, lab, on); document.documentElement.classList.toggle('lab-on', on);
+    cancelAnimationFrame(hudRaf);
+    if (on) { hud.gpu.textContent = canal.gpu || '—'; hud.gpu.title = hud.gpu.textContent; applyView(); hudLast = performance.now(); hudRaf = requestAnimationFrame(hudTick); }
+    else { view.view = 0; view.solo = null; view.wire = false; view.peek = false; view.px = null; labWire.checked = false; canal.setView(view); }   // 關掉面板＝回到成品
+  };
+  labBtn.addEventListener('click', () => setLab(lab.hidden));
+  // 深度／網格檢視時，指標左右移＝鏡頭側移；沒在動就自己慢慢擺
+  let peekIdle = 0;
+  addEventListener('pointermove', (e) => { if (!view.peek || lab.contains(e.target)) return; view.px = (e.clientX / Math.max(innerWidth, 1)) * 2 - 1; canal.setView(view); clearTimeout(peekIdle); peekIdle = setTimeout(() => { view.px = null; if (view.peek) canal.setView(view); }, 2500); }, { passive: true });
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!lab.hidden) { setLab(false); labBtn.focus(); } else if (!todBox.hidden) { open(todBtn, todBox, false); todBtn.focus(); } });
+  // 自動模式下滑桿跟著實際的時段走；亮底章節蓋滿畫面時整組收起來
+  setInterval(() => {
+    const L = canal.light;
+    for (const b of $$('[data-solo]', lab)) b.disabled = !L.on && !!b.dataset.solo;
+    todBtn.hidden = !L.on; if (!L.on && !todBox.hidden) open(todBtn, todBox, false);
+    if (auto && L.on) { todRange.value = Math.round(L.tod * 100); showTod(L.tod); }
+    const sr = stay.getBoundingClientRect(), ar = access.getBoundingClientRect();
+    dock.classList.toggle('away', sr.top <= 0 && ar.bottom >= window.innerHeight && lab.hidden && todBox.hidden);
+  }, 200);
+  showTod(0.35);
+}
+
 /* ---------- 進場 ---------- */
 if ('IntersectionObserver' in window && !mqReduce.matches) {
   const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px' });
