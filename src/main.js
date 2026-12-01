@@ -158,7 +158,7 @@ if (canal && dock) {
   const setAuto = (on) => { auto = on; todAuto.setAttribute('aria-pressed', String(on)); if (on) canal.setTod(null); };
   todRange.addEventListener('input', () => { setAuto(false); const t = todRange.value / 100; canal.setTod(t); showTod(t); });
   todAuto.addEventListener('click', () => { setAuto(!auto); if (!auto) canal.setTod(todRange.value / 100); });
-  const open = (btn, box, on) => { box.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  const open = (btn, box, on) => { box.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (box === todBox) dock.classList.toggle('tod-open', on); };
   let hinted = false;
   todBtn.hidden = true;
   todBtn.addEventListener('click', () => { todBtn.classList.remove('hint'); open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });

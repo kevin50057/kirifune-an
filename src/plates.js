@@ -196,7 +196,7 @@ void main(){
     // 樁、燈這些直的東西因此還是清楚的，橫的邊（橋面、屋脊、天光的輪廓）則化成一段柔和的過渡——
     // 不再是一條筆直的線，也蓋掉離線算圖在水波邊緣留下的一格一格。靠近岸邊、船身時抹的長度收到零，不會把岸上的顏色帶進水裡
     float dz = h21(gl_FragCoord.xy + 19.0) - 0.5;
-    float L = (0.0035 + 0.0085 * clamp(soft, 0.0, 1.0) + 0.004 * exp(-wd * 0.12)) * ins * mix(0.4, 2.1, ruf);
+    float L = (0.0035 + 0.0085 * clamp(soft, 0.0, 1.0) + 0.004 * exp(-wd * 0.12)) * ins * mix(0.4, 2.1, ruf) + 0.009 * smoothstep(14.0, 32.0, wd);
     vec3 acc = c; float ws = 1.0;
     for (int k = 1; k <= 4; k++) {
       float o = (float(k) - 0.5 + dz) * 0.25, w = exp(-2.2 * o * o);
@@ -255,7 +255,8 @@ void main(){
   float wisp = pow(clamp(1.0 - abs(2.0 * wv - 1.0) * 1.7, 0.0, 1.0), 2.2);
   float hw = (mistP.y - 1.25) / 0.95;
   dens += wisp * exp(-hw * hw) * farK * farK * uMist * 0.5;
-  c = mix(c, mix(vec3(0.38, 0.39, 0.5) * uAmb, g6 * 1.45 + 0.03 * uAmb, 0.6), clamp(dens, 0.0, 0.55));
+  float farW = smoothstep(16.0, 38.0, mistD) * step(0.5, m);
+  c = mix(c, mix(vec3(0.38, 0.39, 0.5) * uAmb, g6 * 1.45 + 0.03 * uAmb, 0.6), clamp(dens * (1.0 + 1.3 * farW), 0.0, 0.55 + 0.25 * farW));
   c = mix(c, c * vec3(1.08, 1.02, 0.94) + vec3(0.014, 0.007, 0.0), uDawn * 0.7 * (1.0 - uRelit));   // 破曉：冷色慢慢讓出一點暖（有分層打光時由光本身來變，這裡不再疊）
   if (uLive > 0.5) {
     // 燭火：暖而亮的地方各自微微明滅（每一小塊畫面有自己的節奏）
@@ -747,7 +748,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       renderer.clearDepth();
       B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
     }
-    const flyA = (light.on && !light.solo ? clamp01((0.3 - light.tod) / 0.2) : 0) * (1 - clamp01(rain.k * 3));   // 下雨時牠們躲起來了
+    const flyA = (light.on && !light.solo ? clamp01((0.2 - light.tod) / 0.14) : 0) * (1 - clamp01(rain.k * 3));   // 下雨時牠們躲起來了
     if (flyA > 0.01 && !dbgCam && shared.uView.value < 0.5) { flyMat.uniforms.uAlpha.value = flyA; flyMat.uniforms.uScale.value = size.y / (2 * viewTan); flyMat.uniforms.uTime.value = time; renderer.render(flyScene, camera); }
     api.flies = +flyA.toFixed(2);
     if (rain.k > 0.01 && !dbgCam && shared.uView.value < 0.5) { rainMat.uniforms.uRain.value = rain.k; fsMesh.material = rainMat; renderer.render(fsScene, fsCam); }

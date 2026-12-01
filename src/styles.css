@@ -113,9 +113,12 @@ main, .foot { position: relative; z-index: 1; }
 @media (max-width: 760px) {
   .dock { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
   .dock-btn { width: 44px; padding: 0; }
-  .dock-row { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; max-width: calc(100vw - 20px); }
-  .tod { flex: 0 0 100%; justify-content: space-between; }
-  .tod input[type="range"] { flex: 1; width: auto; }
+  /* 窄螢幕上滑桿打開時：和按鈕排成同一列（另外兩顆先讓位），不往上疊——上面那一列是首幕的主要按鈕，不能蓋住 */
+  .dock.tod-open { left: 10px; align-items: stretch; }
+  .dock.tod-open .dock-row { justify-content: flex-end; }
+  .dock.tod-open #rain-btn, .dock.tod-open #lab-btn[aria-expanded="false"] { display: none; }
+  .tod { flex: 1 1 auto; min-width: 0; justify-content: space-between; }
+  .tod input[type="range"] { flex: 1; width: auto; min-width: 60px; }
   .dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tod { gap: 8px; padding: 0 6px 0 12px; }
   .tod input[type="range"] { width: min(150px, 30vw); }
