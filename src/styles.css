@@ -71,11 +71,17 @@ main, .foot { position: relative; z-index: 1; }
 .lab-on .hero > *, .lab-on #journey, .lab-on .reserve > * { opacity: .12; }
 .dock.away { opacity: 0; pointer-events: none; }
 .dock-row { display: flex; align-items: center; gap: 8px; }
-.dock-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(247, 236, 221, .3); background: rgba(12, 14, 22, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--cream); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.dock-btn { flex: none; min-width: 44px; height: 44px; border-radius: 999px; border: 1px solid rgba(247, 236, 221, .3); background: rgba(12, 14, 22, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--cream); display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; padding: 0 16px 0 13px; font: inherit; font-size: 13.5px; letter-spacing: .1em; position: relative; }
+.dock-label { white-space: nowrap; }
+.dock.compact .dock-btn { width: 44px; padding: 0; }
+.dock.compact .dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* 光線鈕第一次出現時亮三下：這顆鈕是整頁最值得按的東西，不能讓人找不到 */
+.dock-btn.hint::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 1px solid var(--amber); opacity: 0; animation: dock-hint 2.2s ease-out 1.2s 3; pointer-events: none; }
+@keyframes dock-hint { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.22, 1.5); } }
 .dock-btn[hidden] { display: none; }
-.dock-btn svg { width: 21px; height: 21px; }
+.dock-btn svg { width: 21px; height: 21px; flex: none; }
 .dock-btn:hover { border-color: var(--cream); background: rgba(12, 14, 22, .85); }
-.dock-btn[aria-expanded="true"] { color: var(--amber); border-color: rgba(255, 174, 98, .65); background: rgba(12, 14, 22, .85); }
+.dock-btn[aria-expanded="true"], .dock-btn[aria-pressed="true"] { color: var(--amber); border-color: rgba(255, 174, 98, .65); background: rgba(12, 14, 22, .85); }
 .tod { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 16px; border-radius: 999px; border: 1px solid var(--line); background: rgba(12, 14, 22, .8); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .tod[hidden] { display: none; }
 .tod-clock { font-family: var(--serif); font-size: 19px; letter-spacing: .04em; min-width: 3.1em; font-variant-numeric: tabular-nums; color: var(--amber); }
@@ -106,6 +112,11 @@ main, .foot { position: relative; z-index: 1; }
 .hud dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {
   .dock { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .dock-btn { width: 44px; padding: 0; }
+  .dock-row { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; max-width: calc(100vw - 20px); }
+  .tod { flex: 0 0 100%; justify-content: space-between; }
+  .tod input[type="range"] { flex: 1; width: auto; }
+  .dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tod { gap: 8px; padding: 0 6px 0 12px; }
   .tod input[type="range"] { width: min(150px, 30vw); }
   /* 窄螢幕：面板壓矮，上半個畫面留給場景 */

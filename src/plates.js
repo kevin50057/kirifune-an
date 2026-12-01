@@ -271,6 +271,8 @@ void main(){
     } else if (uView < 2.5) { // 水面遮罩與「離岸多遠」：倒影的位移照它收斂到零
       float e = texture2D(tEdge, pUv).r;
       c = mix(c * 0.22, mix(vec3(0.95, 0.5, 0.2), vec3(0.15, 0.55, 0.9), smoothstep(0.5, 0.98, e)), step(0.5, m) * 0.85);
+    } else if (uView > 3.5) { // 底圖原樣：離線算好的那張，什麼都不加
+      c = textureLod(tPlate, pUv, 0.0).rgb;
     } else {                  // 漣漪模擬：128×512 的高度場，藍是凹、橘是凸
       c *= 0.2;
       if (m > 0.5) { vec2 su = (wp - uDomain.xy) / uDomain.zw; if (su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) { float hh = texture2D(tSim, su).r * 14.0; vec2 gq = abs(fract(su * vec2(16.0, 64.0)) - 0.5); c = vec3(0.1, 0.12, 0.16) + vec3(1.0, 0.55, 0.2) * max(hh, 0.0) + vec3(0.2, 0.55, 1.0) * max(-hh, 0.0) + 0.06 * step(0.47, max(gq.x, gq.y)); } }
@@ -279,7 +281,7 @@ void main(){
   if (uWire > 0.5) { vec2 gq = vUv * uGrid / 4.0, gd = abs(fract(gq - 0.5) - 0.5) / fwidth(gq); c = mix(c, vec3(1.0, 0.78, 0.5), 0.5 * (1.0 - smoothstep(0.0, 1.2, min(gd.x, gd.y)))); }
   float a = uAlpha;
   if (uFeather > 0.5) { vec2 e = min(pUv, 1.0 - pUv); a *= smoothstep(0.0, 0.035, min(e.x, e.y)); }
-  gl_FragColor = vec4(finish(c, gl_FragCoord.xy / uRes, uAspect, uSeed), a);
+  gl_FragColor = vec4(uView > 3.5 ? c : finish(c, gl_FragCoord.xy / uRes, uAspect, uSeed), a);
 }`;
 
 const SPRITE_VERT = /* glsl */`uniform vec4 uRect; varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(mix(uRect.xy, uRect.zw, uv), 0.0, 1.0); }`;
@@ -302,6 +304,47 @@ void main(){
   float rim = clamp(s.a - 0.5 * (up1 + up2), 0.0, 1.0);
   c += vec3(0.34, 0.37, 0.5) * rim * 0.55 + vec3(0.5, 0.36, 0.2) * rim * 0.12;
   gl_FragColor = vec4(finish(c, gl_FragCoord.xy / uRes, uAspect, uSeed), s.a * smoothstep(0.0, 0.03, vUv.y + 1.0));
+}`;
+
+// 螢火蟲：只有把時間拉回深夜才看得到。是真的立體的點——和底圖攤出來的深度做遮擋（飛到船後面會被擋住），
+// 水面下另有一份鏡像的點：水面那一塊網格放的本來就是「倒影裡的世界」，鏡像的點落在裡面，就是牠們的倒影
+const FLY_VERT = /* glsl */`
+attribute vec4 aSeed; attribute float aMir;
+uniform float uTime, uScale;
+varying float vB;
+void main(){
+  float t = uTime * (0.22 + 0.2 * aSeed.w) + aSeed.z * 40.0;
+  vec3 p = vec3(mix(-2.2, 2.2, aSeed.x), 0.4 + 1.5 * fract(aSeed.z * 7.3), mix(-21.0, 2.5, aSeed.y));
+  p += vec3(sin(t * 0.7 + aSeed.z * 9.0) * 0.5 + sin(t * 0.31) * 0.3, sin(t * 0.53 + aSeed.x * 6.0) * 0.28, cos(t * 0.45 + aSeed.y * 5.0) * 0.6);
+  p.x = clamp(p.x, -2.35, 2.35); p.y = max(p.y, 0.12) * aMir;
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  vB = smoothstep(0.15, 1.0, sin(uTime * (0.9 + aSeed.w) + aSeed.z * 31.0)) * (aMir > 0.0 ? 1.0 : 0.4);   // 一明一滅，各有各的節奏
+  gl_PointSize = clamp(uScale * 0.05 / max(-mv.z, 0.5), 2.0, 26.0);
+}`;
+const FLY_FRAG = /* glsl */`
+precision highp float;
+uniform float uAlpha; varying float vB;
+void main(){
+  float d = length(gl_PointCoord - 0.5) * 2.0, g = (exp(-d * d * 7.0) + 0.35 * exp(-d * d * 1.6)) * (1.0 - smoothstep(0.75, 1.0, d));
+  gl_FragColor = vec4(vec3(0.74, 1.0, 0.36) * g * vB * uAlpha, 1.0);
+}`;
+
+// 雨：空中的雨絲是畫面上的三層細線（近的長而亮、遠的短而密）；真正的重點在水面——每一滴都丟進漣漪模擬，倒影被打碎
+const RAIN_FRAG = /* glsl */`
+precision highp float;
+uniform float uTime, uRain, uAspect; uniform vec2 uRes; uniform vec3 uAmb;
+float h11(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes; uv.x *= uAspect; float acc = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i) * 0.5, sc = mix(34.0, 120.0, fi);
+    float qx = (uv.x + uv.y * 0.07) * sc, col = floor(qx), fx = fract(qx);
+    float y = uv.y * mix(1.3, 3.4, fi) + uTime * mix(2.7, 1.5, fi) * (0.8 + 0.4 * h11(col + fi * 17.0)) + h11(col * 1.7 + fi * 5.0) * 10.0;
+    float seg = fract(y), on = step(h11(col * 3.1 + floor(y) * 7.7 + fi * 3.0), 0.26 * uRain), len = mix(0.42, 0.2, fi);
+    acc += on * smoothstep(0.0, 0.06, seg) * (1.0 - smoothstep(len * 0.6, len, seg)) * (1.0 - smoothstep(0.0, 0.5, abs(fx - 0.5) * mix(10.0, 4.5, fi))) * mix(0.55, 0.2, fi);
+  }
+  gl_FragColor = vec4((vec3(0.62, 0.68, 0.82) * uAmb + vec3(0.1, 0.07, 0.04)) * acc * 0.3, 1.0);
 }`;
 
 /* ---------- 主體 ---------- */
@@ -521,13 +564,24 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     })();
     return st.loading;
   }
+  const rainMat = new THREE.ShaderMaterial({ vertexShader: FS_TRI, fragmentShader: RAIN_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uRain: { value: 0 }, uAspect: shared.uAspect, uRes: shared.uRes, uAmb: shared.uAmb } });
+  const rain = { k: 0, on: false, acc: 0 };
+  /* 螢火蟲 */
+  const FLY_N = 44, flyGeo = new THREE.BufferGeometry();
+  { const sd = new Float32Array(FLY_N * 8), mr = new Float32Array(FLY_N * 2), fr = mulberry(77);
+    for (let i = 0; i < FLY_N; i++) { const v = [fr(), fr(), fr(), fr()]; for (let k = 0; k < 2; k++) { sd.set(v, (i * 2 + k) * 4); mr[i * 2 + k] = k ? -1 : 1; } }
+    flyGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FLY_N * 6), 3)); flyGeo.setAttribute('aSeed', new THREE.BufferAttribute(sd, 4)); flyGeo.setAttribute('aMir', new THREE.BufferAttribute(mr, 1)); }
+  const flyMat = new THREE.ShaderMaterial({ vertexShader: FLY_VERT, fragmentShader: FLY_FRAG, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uAlpha: { value: 0 } } });
+  const flies = new THREE.Points(flyGeo, flyMat); flies.frustumCulled = false;
+  const flyScene = new THREE.Scene(); flyScene.add(flies);
+
   /* 分層打光 */
   const relightMat = new THREE.ShaderMaterial({
     vertexShader: FS_TRI, fragmentShader: RELIGHT_FRAG, depthTest: false, depthWrite: false,
     uniforms: { tSky: { value: null }, tSun: { value: null }, tLan: { value: null }, tWin: { value: null }, uWSky: { value: new THREE.Vector3() }, uWSun: { value: new THREE.Vector3() }, uWLan: { value: new THREE.Vector3() }, uWWin: { value: new THREE.Vector3() }, uExpo: { value: 1 } },
   });
   const lowMem = (navigator.deviceMemory || 8) <= 2; let noRelight = false;
-  const light = { tod: TOD_DEFAULT, want: TOD_DEFAULT, manual: null, solo: null, key: '', on: false };
+  const light = { tod: TOD_DEFAULT, want: TOD_DEFAULT, manual: null, solo: null, key: '', on: false, held: true };
   function loadLayers(st) {   // 只替鏡頭附近的站載四層（每站多四張圖）；離開之後釋放，回來再從瀏覽器快取取
     if (st.lit || st.layersLoading || st.layersFailed) return;
     const token = loadToken, dev = set.dev;
@@ -558,7 +612,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   }
   function updateLight(dt) {
     light.on = !!(set && set.meta.layers) && renderer.capabilities.isWebGL2 && !lowMem && !noRelight;
-    light.want = light.manual != null ? light.manual : light.on ? autoTod() : TOD_DEFAULT;
+    light.want = light.manual != null ? light.manual : light.on && !light.held ? autoTod() : TOD_DEFAULT;   // 眼前這一站的四層還沒到：先停在合成好的那個時段，到了再慢慢過去（不會跳一下）
     light.tod = dt > 0 ? lerp(light.tod, light.want, 1 - Math.exp(-dt * 2.6)) : light.want;
     if (Math.abs(light.tod - light.want) < 0.0015) light.tod = light.want;
     const L = lightAt(light.on ? light.tod : TOD_DEFAULT), u = relightMat.uniforms, s = light.solo;
@@ -605,7 +659,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const finePointer = matchMedia('(pointer: fine)').matches;
   function autoTod() {   // 沒有手動調的時候：頁首是破曉前，沿水路往前天色一點一點開
     const a = smooth(clamp01(prog.a)), b = clamp01(prog.b), c = smooth(clamp01(prog.c));
-    return TOD_DEFAULT + (0.2 * smooth(b) + 0.07 * c) * a;
+    return 0.24 + (0.31 * smooth(b) + 0.07 * c) * a;   // 頁首比合成好的那張再早一點（天更暗、燈更顯）；走到石橋時天色已開
   }
   function computePose() {   // 與算底圖時用的是同一組公式（blender/render_plates.py 的 pose()）
     const p = set ? set.p : 0;
@@ -677,8 +731,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     shared.uRes.value.copy(size); shared.uAspect.value = camera.aspect; shared.uSeed.value = moving ? (stats.frames % 61) / 61 : 0.37;
     shared.tSim.value = simA.texture; shared.uLive.value = moving ? 1 : 0;
     const [A0, B0] = layers();
+    light.held = !(A0 && A0.lit);
     if (light.on) {
-      const S = set.stations, ia = S.indexOf(A0), near = new Set([A0, B0, ia >= 0 && !set.p ? S[ia + 2] : null]);   // 多備一站（下一張）；直式那組在手機上跑，記憶體留給畫面，只留眼前兩站
+      const S = set.stations, ia = S.indexOf(A0), near = new Set([A0, B0, ia >= 0 ? S[ia + 2] : null]);   // 眼前兩站，加上預先備好的下一站（不然每換一站都會先看到沒重新打光的那張）
       for (const s of [...S, ...set.extra]) { if (s === A0 || s === B0) { s.wantLayers = true; if (s.mesh) loadLayers(s); } else if (near.has(s) && s) { s.wantLayers = true; if (s.mesh && !api.busy) loadLayers(s); } else if (s.lit || s.wantLayers) dropLayers(s); }
       for (const s of [A0, B0]) if (s && s.lit) relight(s);
       for (const s of near) if (s && s.lit && s !== A0 && s !== B0 && s.litKey === '') relight(s);
@@ -692,6 +747,10 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       renderer.clearDepth();
       B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
     }
+    const flyA = (light.on && !light.solo ? clamp01((0.3 - light.tod) / 0.2) : 0) * (1 - clamp01(rain.k * 3));   // 下雨時牠們躲起來了
+    if (flyA > 0.01 && !dbgCam && shared.uView.value < 0.5) { flyMat.uniforms.uAlpha.value = flyA; flyMat.uniforms.uScale.value = size.y / (2 * viewTan); flyMat.uniforms.uTime.value = time; renderer.render(flyScene, camera); }
+    api.flies = +flyA.toFixed(2);
+    if (rain.k > 0.01 && !dbgCam && shared.uView.value < 0.5) { rainMat.uniforms.uRain.value = rain.k; fsMesh.material = rainMat; renderer.render(fsScene, fsCam); }
     if (sprite.visible && set.prow && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
       const pr = set.prow, b = pr.box, sx = pr.tan * pr.aspect / (viewTan * camera.aspect), sy = pr.tan / viewTan;
       const yaw = Math.atan2(lookAt.x - eye.x, eye.z - lookAt.z), yaw0 = Math.atan2(camTgt.x - camPos.x, camPos.z - camTgt.z);
@@ -709,6 +768,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     time += dt; shared.uTime.value = time;
     const fov = computePose();
     updateLight(dt);
+    rain.k = lerp(rain.k, rain.on ? 1 : 0, 1 - Math.exp(-dt * 0.9)); if (!rain.on && rain.k < 0.004) rain.k = 0;
+    shared.uMist.value = 0.62 + 0.22 * rain.k;
     peek.k = lerp(peek.k, peek.on ? 1 : 0, 1 - Math.exp(-dt * 4));
     if (peek.on) { const tx = peek.px != null ? peek.px * 0.55 : Math.sin(time * 0.55) * 0.42, ty = peek.px != null ? 0 : Math.sin(time * 0.37) * 0.06; peek.x = lerp(peek.x, tx, 1 - Math.exp(-dt * 5)); peek.y = lerp(peek.y, ty, 1 - Math.exp(-dt * 5)); }
     const key = `${prog.a.toFixed(4)},${prog.b.toFixed(4)},${prog.c.toFixed(4)}`;
@@ -731,6 +792,11 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
         const dz = camPos.z - 2 - rand() * 13;
         queueDrop(sd * (CANAL_HALF - 0.25 - rand() * 0.5), dz, 0.15 + rand() * 0.06, 0.014 + rand() * 0.012);
         if (api.onDrip) api.onDrip(sd, Math.abs(dz - camPos.z));
+      }
+      if (rain.k > 0.02) {
+        rain.acc += dt * 130 * rain.k;
+        while (rain.acc >= 1 && dropQueue.length < 16) { rain.acc -= 1; queueDrop((rand() - 0.5) * 4.7, camPos.z + 1 - rand() * rand() * 22, 0.05 + rand() * 0.05, 0.01 + rand() * 0.014); }
+        if (rain.acc > 8) rain.acc = 0;
       }
       if (time > nextBob) { // 屋形船船身起伏帶出的水紋
         nextBob = time + 1.7 + rand() * 0.8;
@@ -832,9 +898,10 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     // 時段：0 深夜、0.35 破曉前、1 日出；傳 null 回到「跟著捲動走」
     setTod(v) { light.manual = v == null ? null : clamp01(+v); if (!moving && ready) { updateLight(0); render(); requestAnimationFrame(() => { if (!moving) render(); }); } },
     get light() { return { tod: +light.tod.toFixed(3), want: +light.want.toFixed(3), manual: light.manual, on: light.on, solo: light.solo, relit: stats.relitStations || 0 }; },
-    // 拆解模式：view = 0 成品、1 深度、2 水面遮罩、3 漣漪模擬；solo = 只看其中一層光；wire = 疊上深度網格的線框
+    // 拆解模式：view = 0 成品、1 深度、2 水面遮罩、3 漣漪模擬、4 底圖原樣；solo = 只看其中一層光；wire = 疊上深度網格的線框
     setView({ view = 0, solo = null, wire = false, peek: pk = false, px = null } = {}) { shared.uView.value = view; light.solo = LAYERS.includes(solo) ? solo : null; api.wire = !!wire; shared.uWire.value = wire ? 1 : 0; peek.on = !!pk && moving; peek.px = px; if (!moving && ready) { updateLight(0); render(); } },
-    wire: false,
+    wire: false, flies: 0,
+    setRain(v) { rain.on = !!v && moving; }, get rain() { return +rain.k.toFixed(2); },
     get gpu() { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); },
     get renderInfo() { const i = renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries }; },
     debugCam: (p, t, f = 40, focus = 0) => { dbgCam = p ? { p, t, f, focus } : null; if (!moving && ready) render(); },

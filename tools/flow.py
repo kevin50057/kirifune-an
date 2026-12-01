@@ -98,9 +98,14 @@ async def run(b, name, w, h, dpr, reduced):
         await pg.screenshot(path=f"out/{name}-7night.png")
         await pg.click("#tod-auto"); await pg.wait_for_timeout(600 if reduced else 3000); D["autoBack"]=await pg.evaluate("__canal.light.manual===null")
         await pg.keyboard.press("Escape"); D["todClosedByEsc"]=await pg.evaluate("document.querySelector('#tod').hidden")
+    if reduced: D["rainHidden"]=await pg.evaluate("document.querySelector('#rain-btn').hidden")
+    else:
+        await pg.click("#rain-btn"); await pg.wait_for_timeout(3500); D["rainOn"]=await pg.evaluate("[__canal.rain, document.querySelector('#rain-btn').getAttribute('aria-pressed')]")
+        await pg.screenshot(path=f"out/{name}-7rain.png"); D["rainProbe"]=(await pg.evaluate("__canal.probe()"))["ok"]
+        await pg.click("#rain-btn"); D["rainOff"]=await pg.evaluate("document.querySelector('#rain-btn').getAttribute('aria-pressed')")
     await pg.click("#lab-btn"); D["labOpen"]=await pg.evaluate("!document.querySelector('#lab').hidden")
     views={}
-    for v in ("1","2","3","0"):
+    for v in ("4","1","2","3","0"):
         await pg.click(f"#lab [data-view='{v}']"); await pg.wait_for_timeout(1500); views[v]=await pg.evaluate("__canal._shared.uView.value")
         if v!="0": await pg.screenshot(path=f"out/{name}-8view{v}.png")
     D["views"]=views

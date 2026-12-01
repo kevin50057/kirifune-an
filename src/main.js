@@ -60,7 +60,8 @@ if (canal) {
 
 /* ---------- 聲音：全部以 WebAudio 合成，預設關閉，按下才建立 AudioContext ---------- */
 const sndBtn = $('#sound');
-let actx = null, master = null, rush = null, sndOn = false, bellArmed = true;
+let actx = null, master = null, rush = null, rainG = null, rainWant = false, sndOn = false, bellArmed = true;
+window.__rainSound = (on) => { rainWant = on; if (actx && rainG) rainG.gain.setTargetAtTime(on ? 0.32 : 0, actx.currentTime, 0.9); };
 function buildAudio() {
   actx = new (window.AudioContext || window.webkitAudioContext)();
   master = actx.createGain(); master.gain.value = 0; master.connect(actx.destination);
@@ -79,6 +80,8 @@ function buildAudio() {
   const air = actx.createGain(); air.gain.value = 0.22; noise().connect(filt('lowpass', 170, 0.5)).connect(air).connect(master);
   // 船行時船頭推水
   rush = actx.createGain(); rush.gain.value = 0; noise().connect(filt('bandpass', 1300, 0.5)).connect(rush).connect(master);
+  // 雨：高頻的沙沙聲，加一層打在水面上的中頻
+  rainG = actx.createGain(); rainG.gain.value = 0; noise().connect(filt('highpass', 2600, 0.4)).connect(rainG); const rg2 = actx.createGain(); rg2.gain.value = 0.5; noise().connect(filt('bandpass', 900, 0.6)).connect(rg2).connect(rainG); rainG.connect(master);
 }
 function drip(side, dist) { // 簷滴：和畫面上那一圈漣漪同時、同一側
   const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
@@ -118,7 +121,7 @@ function setSound(on) {
   if (on && !actx) { try { buildAudio(); } catch (err) { sndBtn.hidden = true; return; } }
   if (!actx) return;
   sndOn = on;
-  if (on) actx.resume();
+  if (on) { actx.resume(); window.__rainSound(rainWant); }
   master.gain.cancelScheduledValues(actx.currentTime); master.gain.setTargetAtTime(on ? 0.9 : 0, actx.currentTime, 0.4);
   sndBtn.setAttribute('aria-pressed', String(on));
   sndBtn.setAttribute('aria-label', on ? '環境聲：開啟中，按下關閉' : '環境聲：關閉中，按下開啟');
@@ -156,10 +159,20 @@ if (canal && dock) {
   todRange.addEventListener('input', () => { setAuto(false); const t = todRange.value / 100; canal.setTod(t); showTod(t); });
   todAuto.addEventListener('click', () => { setAuto(!auto); if (!auto) canal.setTod(todRange.value / 100); });
   const open = (btn, box, on) => { box.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
-  todBtn.addEventListener('click', () => { open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
+  let hinted = false;
+  todBtn.hidden = true;
+  todBtn.addEventListener('click', () => { todBtn.classList.remove('hint'); open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
+
+  // 下雨：每秒一百多滴落進漣漪模擬；減少動態時畫面是靜止的，這顆鈕不出現
+  const rainBtn = $('#rain-btn'); let raining = false;
+  rainBtn.hidden = mqReduce.matches;
+  mqReduce.addEventListener('change', (e) => { rainBtn.hidden = e.matches; if (e.matches) setRain(false); });
+  function setRain(on) { raining = on; canal.setRain(on); rainBtn.setAttribute('aria-pressed', String(on)); rainBtn.setAttribute('aria-label', on ? '下雨：下雨中，按下停止' : '下雨：關閉中，按下開始下雨'); if (window.__rainSound) window.__rainSound(on); }
+  rainBtn.addEventListener('click', () => setRain(!raining));
 
   const NOTES = {
     v0: '街景是 Blender Cycles 離線算好的底圖；水的波動、霧、光暈、燭火的明滅在瀏覽器裡即時算。',
+    v4: '只有離線算好的那一張：沒有水波、沒有飄動的霧、沒有光暈和顆粒。和「成品」來回切，差的就是瀏覽器即時加上去的。',
     v1: '每一張底圖附一張距離圖。瀏覽器把底圖照距離攤成立體的面，鏡頭一側移，前後的東西就錯開——左右移動指標試試。',
     v2: '藍色是水面。倒影的扭動越靠近石岸與船身越小（橘色），到邊上剛好是零，岸上的顏色不會被扯進水裡。',
     v3: '128×512 格的高度場，每秒推進 50 步。滑過水面、簷滴、船身起伏都會在這裡落下一圈波。',
@@ -212,10 +225,14 @@ if (canal && dock) {
   setInterval(() => {
     const L = canal.light;
     for (const b of $$('[data-solo]', lab)) b.disabled = !L.on && !!b.dataset.solo;
+    if (todBtn.hidden && L.on && !hinted) { hinted = true; todBtn.classList.add('hint'); }
     todBtn.hidden = !L.on; if (!L.on && !todBox.hidden) open(todBtn, todBox, false);
     if (auto && L.on) { todRange.value = Math.round(L.tod * 100); showTod(L.tod); }
     const sr = stay.getBoundingClientRect(), ar = access.getBoundingClientRect();
-    dock.classList.toggle('away', sr.top <= 0 && ar.bottom >= window.innerHeight && lab.hidden && todBox.hidden);
+    // 亮底章節蓋滿畫面、或預約表單進到畫面裡的時候收起來（不能擋到送出鈕）；離開首幕之後只留圖示
+    const overForm = reserve.getBoundingClientRect().top < window.innerHeight * 0.6;
+    dock.classList.toggle('away', ((sr.top <= 0 && ar.bottom >= window.innerHeight) || overForm) && lab.hidden && todBox.hidden);
+    dock.classList.toggle('compact', window.scrollY > window.innerHeight * 0.45);
   }, 200);
   showTod(0.35);
 }

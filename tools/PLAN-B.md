@@ -49,3 +49,16 @@
 - 改模型（備份 tools/*.round11.py）：船梁齊平、水押收細無銅帽、山牆封板、拿掉平面簾子、封簷加厚、提燈骨圈 22 圈 ±20%、運河盡頭拿掉兩道出簷（水裡那條筆直橫帶的來源）、濕線粗糙度 0.2、船身濕線 0.16、WALLD 0.055、felt 壓暗、右岸樹換 island_tree_01、長凳換木箱、拱石調亮凸 9cm
 - 重算：/tmp/pli，EXPOSURE=2.8 固定（之前沒固定時是第一站決定曝光）；batch1 = desk hero a1 b0–b6
 - 之後：batch2 desk c1 c2 boat left right water prow；batch3 m390 hero a1 b0–b5；batch4 m390 b6 c1–c4 prow；然後 cp 到 assets/plates、走查、評審（round 13）、發佈 98 檔（底圖全換）、zip
+
+## 12/01 中午 — 使用者：「這個 demo 是要展示我的火力」「想辦法做到 100 分的網站」
+- 評分改成兩份都報：真實感（prompt-b.txt，不改）＋技術展示（review/prompt-showcase.txt）。
+- round 13 做了：
+  - 分層算光：render_plates.py 用 light groups 拆 sky／sun（新加的日出太陽，SUN_EL 7.5°、SUN_AZ 20°）／lan／win，合成節點各自降噪，編成 (x/(x+1))^(1/2.2) 的 JPEG；合成好的那張＝sky+lan+win。Blender 5.3 要 compositor_device='CPU'、File Output 一層一個節點才寫得出各層。
+  - plates.js：relight pass（四層 → 權重 → 同一條底片曲線 → RT，alpha 存「燈光佔比」給水裡燈影與光暈用）、TOD_KEYS、隨捲動 0.35→0.62、只替眼前幾站載四層。
+  - 拆解面板（深度＋鏡頭側移、水面遮罩、漣漪、單層光、網格、HUD）、畫質調節（像素倍率只降不升）。
+  - 水面：一片平一片皺（ruf）、細紋（依像素足跡收掉）、落葉。水線那道線試過，遮罩邊界不在真正的水線上，看起來像描邊，拿掉了。
+  - 標題逐行浮現。
+- 算圖：/home/claude/plj，tools/render_all.sh（setsid nohup，可續算）。算圖時跑整套 flow.py 會把算圖行程擠爆（a1 就是這樣沒的）；單張截圖沒事。
+- 實機：Windows Chrome、RTX 30 系列、畫布 2545×1226：58 fps、17.3 ms（舊底圖、未開分層）。手機仍沒有實測。
+- 已發佈 1796101625-122d（舊底圖＋新程式）；GitHub main 6cc9d7c。
+- 之後：桌面站算完 → cp 到 assets → 發佈；手機站 → 走查三種 → 20 張證據 + 展示證據 → 兩份評審 → README／FACTS／zip。
