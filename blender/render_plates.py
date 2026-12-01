@@ -594,6 +594,12 @@ cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); sc.col
 cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 24.0; cam.clip_start = 0.1; cam.clip_end = 400
 cam.dof.use_dof = True; cam.dof.aperture_fstop = float(os.environ.get('FSTOP', 2.8))
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = RSPP; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.02
+if os.environ.get('CYCLES_DEVICE'):   # 有顯卡時：CYCLES_DEVICE=OPTIX|CUDA|HIP|METAL|ONEAPI（這一段在沒有顯卡的環境沒辦法實測）
+    try:
+        _cp = bpy.context.preferences.addons['cycles'].preferences; _cp.compute_device_type = os.environ['CYCLES_DEVICE']; _cp.get_devices()
+        for _d in _cp.devices: _d.use = _d.type != 'CPU'
+        sc.cycles.device = 'GPU'; print('cycles device', os.environ['CYCLES_DEVICE'], [d.name for d in _cp.devices if d.use])
+    except Exception as _e: print('GPU 設定失敗，改用 CPU：', _e)
 sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 4; sc.cycles.transparent_max_bounces = 16; sc.cycles.volume_bounces = 1
 sc.cycles.sample_clamp_indirect = 6.0
 for k_, v_ in (('volume_step_rate', 2.0), ('volume_max_steps', 256)):

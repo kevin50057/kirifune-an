@@ -526,7 +526,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     vertexShader: FS_TRI, fragmentShader: RELIGHT_FRAG, depthTest: false, depthWrite: false,
     uniforms: { tSky: { value: null }, tSun: { value: null }, tLan: { value: null }, tWin: { value: null }, uWSky: { value: new THREE.Vector3() }, uWSun: { value: new THREE.Vector3() }, uWLan: { value: new THREE.Vector3() }, uWWin: { value: new THREE.Vector3() }, uExpo: { value: 1 } },
   });
-  const lowMem = (navigator.deviceMemory || 8) <= 2;
+  const lowMem = (navigator.deviceMemory || 8) <= 2; let noRelight = false;
   const light = { tod: TOD_DEFAULT, want: TOD_DEFAULT, manual: null, solo: null, key: '', on: false };
   function loadLayers(st) {   // 只替鏡頭附近的站載四層（每站多四張圖）；離開之後釋放，回來再從瀏覽器快取取
     if (st.lit || st.layersLoading || st.layersFailed) return;
@@ -557,7 +557,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     st.mesh.material.uniforms.tPlate.value = st.lit.texture; st.mesh.material.uniforms.uRelit.value = 1;
   }
   function updateLight(dt) {
-    light.on = !!(set && set.meta.layers) && renderer.capabilities.isWebGL2 && !lowMem && !api.noRelight;
+    light.on = !!(set && set.meta.layers) && renderer.capabilities.isWebGL2 && !lowMem && !noRelight;
     light.want = light.manual != null ? light.manual : light.on ? autoTod() : TOD_DEFAULT;
     light.tod = dt > 0 ? lerp(light.tod, light.want, 1 - Math.exp(-dt * 2.6)) : light.want;
     if (Math.abs(light.tod - light.want) < 0.0015) light.tod = light.want;
@@ -678,7 +678,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     shared.tSim.value = simA.texture; shared.uLive.value = moving ? 1 : 0;
     const [A0, B0] = layers();
     if (light.on) {
-      const S = set.stations, ia = S.indexOf(A0), near = new Set([A0, B0, ia >= 0 ? S[ia + 2] : null, ia > 0 ? S[ia - 1] : null]);
+      const S = set.stations, ia = S.indexOf(A0), near = new Set([A0, B0, ia >= 0 && !set.p ? S[ia + 2] : null]);   // 多備一站（下一張）；直式那組在手機上跑，記憶體留給畫面，只留眼前兩站
       for (const s of [...S, ...set.extra]) { if (s === A0 || s === B0) { s.wantLayers = true; if (s.mesh) loadLayers(s); } else if (near.has(s) && s) { s.wantLayers = true; if (s.mesh && !api.busy) loadLayers(s); } else if (s.lit || s.wantLayers) dropLayers(s); }
       for (const s of [A0, B0]) if (s && s.lit) relight(s);
       for (const s of near) if (s && s.lit && s !== A0 && s !== B0 && s.litKey === '') relight(s);
@@ -827,7 +827,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     setProgress(p) { prog = p; },
     setCovered(v) { covered = v; },
     setReducedMotion(v) { moving = !v; start(); },
-    probe, stats, quality, _shared: shared, noRelight: false, busy: false,
+    probe, stats, quality, _shared: shared, busy: false,
+    set noRelight(v) { noRelight = !!v; }, get noRelight() { return noRelight; },
     // 時段：0 深夜、0.35 破曉前、1 日出；傳 null 回到「跟著捲動走」
     setTod(v) { light.manual = v == null ? null : clamp01(+v); if (!moving && ready) { updateLight(0); render(); requestAnimationFrame(() => { if (!moving) render(); }); } },
     get light() { return { tod: +light.tod.toFixed(3), want: +light.want.toFixed(3), manual: light.manual, on: light.on, solo: light.solo, relit: stats.relitStations || 0 }; },

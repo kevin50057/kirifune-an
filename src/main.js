@@ -221,10 +221,15 @@ if (canal && dock) {
 }
 
 /* ---------- 進場 ---------- */
+// 章節標題一行一行浮上來；同一排的卡片依序進場
+for (const h of $$('.section-head h2, .reserve h2, .boat-card h2')) {
+  h.innerHTML = h.innerHTML.split(/<br\s*\/?>/i).map((t, i) => `<span class="ln" style="--i:${i}">${t.trim()}</span>`).join(''); h.classList.add('lines');
+}
+for (const el of $$('.reveal')) el.style.setProperty('--i', [...el.parentElement.children].filter((c) => c.classList.contains('reveal')).indexOf(el));
 if ('IntersectionObserver' in window && !mqReduce.matches) {
   const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px' });
-  $$('.reveal').forEach((el) => io.observe(el));
-} else $$('.reveal').forEach((el) => el.classList.add('in'));
+  $$('.reveal, .lines').forEach((el) => io.observe(el));
+} else $$('.reveal, .lines').forEach((el) => el.classList.add('in'));
 
 /* ---------- 預約 ---------- */
 const ROOMS = {
