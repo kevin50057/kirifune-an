@@ -1,7 +1,7 @@
 # FACTS — measured numbers and what was not tested (written by the author)
 
 ## Payload (bytes on disk, uncompressed transfer)
-- Page code: 162 KB (HTML + CSS + two JS modules); three.js r187 single file: 731 KB; fonts (Latin subsets): 70 KB.
+- Page code: 164 KB (HTML + CSS + two JS modules); three.js r187 single file: 731 KB; fonts (Latin subsets): 70 KB.
 - Desktop set: 11 stations at 1728×1080. First paint needs one station: 261 KB (plate + distance map + water mask). Its four light layers: 510 KB, fetched after first paint. All stations: plates 3.0 MB, light layers 5.8 MB; light layers are only fetched for the two stations in view plus the next one.
 - Phone (portrait) set: 13 stations at 864×1872. First paint needs one station: 204 KB (plate + distance map + water mask). Its four light layers: 408 KB, fetched after first paint. All stations: plates 2.5 MB, light layers 5.2 MB; light layers are only fetched for the two stations in view plus the next one.
 
@@ -11,16 +11,17 @@
 - Relight pass: one full-screen pass per visible station at plate resolution, only on frames where the light weights changed.
 - Pixel-ratio governor: drops the canvas pixel ratio by 0.25 (floor 0.75) after two consecutive 45-frame windows averaging over 24 ms. Never raises it.
 
-## Real GPU (one machine)
-- Windows desktop, Chrome, NVIDIA GeForce RTX 3070 (from WEBGL_debug_renderer_info). Browser window 1568×756 CSS px, canvas 2545×1226 (pixel ratio about 1.62).
-- IMPORTANT: the real-gpu-* screenshots and the readings below were taken on the PREVIOUS build (round 14), not this one. HUD at sunrise with relighting on: 60 fps, 16.7 ms per frame, 1 draw call, 72k triangles (real-gpu-4-hud-sunrise.png). An earlier build read 57-58 fps on the same machine. The display's refresh rate is not known, so 60 fps may simply be its vsync ceiling; there is no headroom measurement.
-- This build's changes (reflections limited by the visible sky, sky-tinted fog, rain rings on the water, the raw|final split view, the blurred fill for torn quads, the stress toggle, removal of the bow sprite) have NOT been re-checked on that machine: it was unreachable when this evidence was assembled (screenshot requests timed out three times). Everything that shows those changes comes from the software rasteriser.
-- The "stress x2" toggle in the stats panel (canvas doubled per side, four times the pixels) was added to measure headroom and to exercise the governor on real hardware. No reading from it exists yet.
+## Real GPU (one machine) — measured on THIS build
+- Windows desktop, Chrome, NVIDIA GeForce RTX 3070 (from WEBGL_debug_renderer_info). Browser viewport 1538×784 CSS px, canvas 2545×1260 (pixel ratio about 1.65). All real-gpu-* files were captured from that browser on this build; they are screenshots relayed through a browser-automation tool, so they are JPEG/PNG at reduced size, not lossless full-resolution frames.
+- Normal: 60 fps, 16.7 ms per frame, 1 draw call, 72k triangles, relighting on (real-gpu-1-hud-normal-60fps.png).
+- Stress x2 (canvas doubled per side, 5090×2520 = 12.8 megapixels, four times the pixels): still 60 fps, 16.7 ms, read twice ten seconds apart; the governor did not step down because it had no reason to (real-gpu-2-hud-stress-x2-5090x2520-60fps.png). So on this card the frame fits the 60 Hz budget with at least 4x pixel headroom. The display's refresh rate is not known beyond that the counter sits at 60.
+- Exercised by hand on this build on that machine: raw|final split (real-gpu-3), depth view (real-gpu-4), night end with fireflies and their streaked reflections (real-gpu-5, zoom in real-gpu-6), sunrise end (real-gpu-7), rain with impact rings (real-gpu-8), scrolling the journey (real-gpu-9 was grabbed while the page was scrolling, mid cross-fade, with rain fading out; real-gpu-10 at rest further along).
+- There is no screen recording: the capture tool returns stills only.
 
 ## Not tested — treat as unproven
 - No physical phone. Everything at 390 px comes from a software rasteriser at pixel ratio 2; it proves layout and function, not frame rate.
 - Safari / iOS and Firefox: not run at all.
-- Integrated or mobile GPUs: not run. The pixel-ratio governor has only been exercised under the software rasteriser.
+- Integrated or mobile GPUs: not run. The pixel-ratio governor has only been seen stepping down under the software rasteriser; on the RTX machine it never needed to.
 - Memory use on phones (three stations of light layers ≈ 100 MB of textures on top of the plates) has not been measured.
 - The sound cannot be shown in screenshots.
 
