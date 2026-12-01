@@ -72,6 +72,8 @@ main, .foot { position: relative; z-index: 1; }
 /* 光線與拆解：浮在右下角的兩顆鈕。光線＝把同一組底圖從深夜調到日出；拆解＝把深度、光層、漣漪模擬攤開來看 */
 .dock { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 19; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; transition: opacity .3s; }
 .dock[hidden], .no-gl .dock { display: none; }
+.nogl-note { display: none; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 19; margin: 0; max-width: min(340px, calc(100vw - 28px)); padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line); background: rgba(12, 14, 22, .86); font-size: 12.5px; line-height: 1.6; letter-spacing: .03em; }
+.no-gl .nogl-note { display: block; }
 /* 拆解面板開著時，蓋在場景上的文案先退到幾乎看不見：這時要看的是後面那張畫面 */
 .hero > *, #journey, .reserve > * { transition: opacity .35s; }
 .lab-on .hero > *, .lab-on #journey, .lab-on .reserve > * { opacity: 0; pointer-events: none; }
@@ -152,7 +154,11 @@ main, .foot { position: relative; z-index: 1; }
   .tod { gap: 8px; padding: 0 6px 0 12px; }
   .tod input[type="range"] { width: min(150px, 30vw); }
   /* 窄螢幕：面板壓矮，上半個畫面留給場景 */
-  .lab { width: calc(100vw - 20px); max-height: 46vh; padding: 12px 12px 10px; gap: 8px; }
+  .lab { width: calc(100vw - 20px); max-height: 40vh; padding: 12px 12px 10px; gap: 8px; }
+  .lab.min .hud { display: flex; gap: 14px; border-top: 0; padding-top: 0; }
+  .lab.min .hud div:nth-child(n+4) { display: none; }
+  .lab.min .hud dt { display: none; }
+  .hero { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .lab-title { font-size: 19px; }
   .seg button { min-height: 36px; font-size: 13px; }
   .lab-note { min-height: 3.2em; font-size: 12px; line-height: 1.6; }

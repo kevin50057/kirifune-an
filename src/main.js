@@ -159,7 +159,7 @@ if (canal && dock) {
   todRange.addEventListener('input', () => { setAuto(false); const t = todRange.value / 100; canal.setTod(t); showTod(t); });
   todAuto.addEventListener('click', () => { setAuto(!auto); if (!auto) canal.setTod(todRange.value / 100); });
   const open = (btn, box, on) => { box.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (box === todBox) dock.classList.toggle('tod-open', on); };
-  let hinted = false; const tip = $('#dock-tip');
+  let hinted = false, dockY = 0, dockDown = true; const tip = $('#dock-tip');
   todBtn.hidden = true;
   todBtn.addEventListener('click', () => { todBtn.classList.remove('hint'); tip.hidden = true; open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
 
@@ -243,7 +243,10 @@ if (canal && dock) {
     const sr = stay.getBoundingClientRect(), ar = access.getBoundingClientRect();
     // 亮底章節蓋滿畫面、或預約表單進到畫面裡的時候收起來（不能擋到送出鈕）；離開首幕之後只留圖示
     const overForm = reserve.getBoundingClientRect().top < window.innerHeight * 0.6;
-    dock.classList.toggle('away', ((sr.top <= 0 && ar.bottom >= window.innerHeight) || overForm) && lab.hidden && todBox.hidden);
+    // 手機：離開首幕之後，往下捲時整組收起來（不壓在卡片上），往上捲一點就回來
+    const y = window.scrollY, down = y > dockY + 2; if (Math.abs(y - dockY) > 2) { dockDown = down; dockY = y; }
+    const tucked = mqNarrow.matches && y > window.innerHeight * 0.6 && dockDown;
+    dock.classList.toggle('away', ((sr.top <= 0 && ar.bottom >= window.innerHeight) || overForm || tucked) && lab.hidden && todBox.hidden);
     dock.classList.toggle('compact', window.scrollY > window.innerHeight * 0.45);
   }, 200);
   showTod(0.35);

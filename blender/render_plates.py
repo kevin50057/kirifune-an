@@ -191,14 +191,18 @@ def make_pbr():
             if wet:   # 水線：貼水一截是濕的——顏色深、帶綠、表面光滑；邊緣不齊
                 geo = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
                 nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.0; nz.inputs['Detail'].default_value = 4.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
-                ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.22; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
+                ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = float(os.environ.get('WETRAG', -0.46)); L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
                 top = 0.3 if wet == 1 else 0.16
-                mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.05; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
+                mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.17; mr.inputs['From Max'].default_value = top + 0.03; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
                 mg = N.new('ShaderNodeMapRange'); mg.inputs['From Min'].default_value = top - 0.3; mg.inputs['From Max'].default_value = top - 0.12; L.new(ma.outputs[0], mg.inputs['Value'])   # 0 青苔 → 1 無
                 wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.42, 0.44, 0.4, 1)
                 inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(mr.outputs[0], inv.inputs[1]); L.new(inv.outputs[0], wm.inputs[0]); L.new(col, wm.inputs[6])
                 am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.5, 0.82, 0.3)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
-                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = 0.2; L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
+                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.42)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
+            if name in ('stone_canal', 'stone_wall') and float(os.environ.get('JOINT', 0.7)) > 0:
+                tdj = N.new('ShaderNodeTexImage'); tdj.image = tex_img(asset, 'Displacement'); L.new(mp.outputs[0], tdj.inputs[0])
+                jm = N.new('ShaderNodeMapRange'); jm.inputs['From Min'].default_value = 0.22; jm.inputs['From Max'].default_value = 0.42; jm.inputs['To Min'].default_value = float(os.environ.get('JOINT', 0.7)); jm.inputs['To Max'].default_value = 0.0; L.new(tdj.outputs[0], jm.inputs['Value'])
+                jx = N.new('ShaderNodeMix'); jx.data_type = 'RGBA'; jx.inputs[7].default_value = (0.105, 0.1, 0.082, 1); L.new(jm.outputs[0], jx.inputs[0]); L.new(col, jx.inputs[6]); col = jx.outputs[2]
             if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
                 g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
                 mps = N.new('ShaderNodeMapping'); mps.inputs['Scale'].default_value = (7.0, 7.0, 0.45); L.new(g2.outputs['Position'], mps.inputs[0])
@@ -214,7 +218,7 @@ def make_pbr():
                     e1 = N.new('ShaderNodeMapRange'); e1.inputs['From Min'].default_value = 0.2; e1.inputs['From Max'].default_value = 0.27; L.new(me_.outputs[0], e1.inputs['Value'])
                     e2 = N.new('ShaderNodeMapRange'); e2.inputs['From Min'].default_value = 0.27; e2.inputs['From Max'].default_value = 0.44; e2.inputs['To Min'].default_value = 1.0; e2.inputs['To Max'].default_value = 0.0; L.new(me_.outputs[0], e2.inputs['Value'])
                     ee_ = N.new('ShaderNodeMath'); ee_.operation = 'MULTIPLY'; L.new(e1.outputs[0], ee_.inputs[0]); L.new(e2.outputs[0], ee_.inputs[1])
-                    ef = N.new('ShaderNodeMath'); ef.operation = 'MULTIPLY'; ef.inputs[1].default_value = 0.5; L.new(ee_.outputs[0], ef.inputs[0])
+                    ef = N.new('ShaderNodeMath'); ef.operation = 'MULTIPLY'; ef.inputs[1].default_value = float(os.environ.get('SALT', 0.12)); L.new(ee_.outputs[0], ef.inputs[0])
                     em_ = N.new('ShaderNodeMix'); em_.data_type = 'RGBA'; em_.inputs[7].default_value = (0.5, 0.5, 0.47, 1); L.new(ef.outputs[0], em_.inputs[0]); L.new(col, em_.inputs[6]); col = em_.outputs[2]
             nrm_out = nm.outputs[0]
             if name == 'tile':   # 本瓦：一壟一壟的圓脊與一排排的搭接
@@ -361,7 +365,7 @@ def canal_walls():   # 護岸：一整面掃描的日式石牆，網格細到 2 
         l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
         ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
         me.materials.append(mats['stone_canal']); ob = bpy.data.objects.new('cwall%d' % k, me); bpy.context.collection.objects.link(ob)
-        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.strength = float(os.environ.get('WALLD', 0.055)); md.mid_level = 0.5
+        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.strength = float(os.environ.get('WALLD', 0.036)); md.mid_level = 0.5
         b = len(LEAF_V); xw = s_ * (CANAL - 0.012); LEAF_V.extend([(xw, yb, za), (xw, yb, zb), (xw, yt, zb), (xw, yt, za)]); LEAF_F.append((b, b + 1, b + 2, b + 3))
     print('canal walls', len(SPANS))
 _MC, _BASE, EXTRA = {}, {}, []
@@ -593,7 +597,7 @@ def enc_layer(x):   # 線性光量 → 8 位元：x/(x+1) 再開 2.2 次方。�
 cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co); sc.camera = co
 cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 24.0; cam.clip_start = 0.1; cam.clip_end = 400
 cam.dof.use_dof = True; cam.dof.aperture_fstop = float(os.environ.get('FSTOP', 2.8))
-sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = RSPP; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.02
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = RSPP; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = float(os.environ.get('ADAPT', 0.02))
 if os.environ.get('CYCLES_DEVICE'):   # 有顯卡時：CYCLES_DEVICE=OPTIX|CUDA|HIP|METAL|ONEAPI（這一段在沒有顯卡的環境沒辦法實測）
     try:
         _cp = bpy.context.preferences.addons['cycles'].preferences; _cp.compute_device_type = os.environ['CYCLES_DEVICE']; _cp.get_devices()
