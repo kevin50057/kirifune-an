@@ -159,9 +159,9 @@ if (canal && dock) {
   todRange.addEventListener('input', () => { setAuto(false); const t = todRange.value / 100; canal.setTod(t); showTod(t); });
   todAuto.addEventListener('click', () => { setAuto(!auto); if (!auto) canal.setTod(todRange.value / 100); });
   const open = (btn, box, on) => { box.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (box === todBox) dock.classList.toggle('tod-open', on); };
-  let hinted = false;
+  let hinted = false; const tip = $('#dock-tip');
   todBtn.hidden = true;
-  todBtn.addEventListener('click', () => { todBtn.classList.remove('hint'); open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
+  todBtn.addEventListener('click', () => { todBtn.classList.remove('hint'); tip.hidden = true; open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
 
   // 下雨：每秒一百多滴落進漣漪模擬；減少動態時畫面是靜止的，這顆鈕不出現
   const rainBtn = $('#rain-btn'); let raining = false;
@@ -173,7 +173,7 @@ if (canal && dock) {
   const NOTES = {
     v0: '街景是 Blender Cycles 離線算好的底圖；水的波動、霧、光暈、燭火的明滅在瀏覽器裡即時算。',
     v4: '只有離線算好的那一張：沒有水波、沒有飄動的霧、沒有光暈和顆粒。和「成品」來回切，差的就是瀏覽器即時加上去的。',
-    v1: '每一張底圖附一張距離圖。瀏覽器把底圖照距離攤成立體的面，鏡頭一側移，前後的東西就錯開——左右移動指標試試。',
+    v1: '每一張底圖附一張距離圖。瀏覽器把底圖照距離攤成立體的面，鏡頭一側移，前後的東西就錯開——' + (matchMedia('(pointer: coarse)').matches ? '用手指在畫面上左右滑試試。' : '左右移動指標試試。'),
     v2: '藍色是水面。倒影的扭動越靠近石岸與船身越小（橘色），到邊上剛好是零，岸上的顏色不會被扯進水裡。',
     v3: '128×512 格的高度場，每秒推進 50 步。滑過水面、簷滴、船身起伏都會在這裡落下一圈波。',
     sky: '只留天光：實拍的陰天全景，加一道破曉前的冷色光。',
@@ -181,6 +181,7 @@ if (canal && dock) {
     lan: '只留提燈：每一盞的亮度、色溫都不同，約三成沒點。',
     win: '只留紙窗：屋裡透出來的光。四層是同一次算圖分出來的，相加就是成品，權重可以即時調。',
   };
+  const gpuName = (g) => { const m = /ANGLE \([^,]+,\s*([^,]+?)(?:\s+Direct3D[^,]*|\s+\(0x[0-9A-Fa-f]+\))?(?:,|\)|$)/.exec(g || ''); return (m ? m[1] : g || '—').trim(); };
   const view = { view: 0, solo: null, wire: false, peek: false, px: null };   // peek：鏡頭側移，看得出底圖是立體的
   const applyView = () => {
     view.peek = view.view === 1 || view.wire;
@@ -199,7 +200,7 @@ if (canal && dock) {
   function hudTick(now) {
     hudRaf = requestAnimationFrame(hudTick);
     const dt = now - hudLast; hudLast = now;
-    if (dt > 0 && dt < 500) { hudAcc += dt; hudN++; hudMax = Math.max(hudMax, dt); }
+    if (dt > 0 && dt < 3000) { hudAcc += dt; hudN++; hudMax = Math.max(hudMax, dt); }
     if (now - hudShown < 500 || !hudN) return;
     const i = canal.info(), r = canal.renderInfo, L = canal.light, still = !i.moving;
     hud.fps.textContent = still ? '靜止' : `${Math.round(1000 * hudN / hudAcc)} fps`;
@@ -210,10 +211,14 @@ if (canal && dock) {
     hud.tod.textContent = L.on ? `${clock(L.tod)} ${phase(L.tod)}` : '固定';
     hudAcc = hudN = hudMax = 0; hudShown = now;
   }
+  const labMin = $('#lab-min');
+  const setMin = (on) => { lab.classList.toggle('min', on); labMin.setAttribute('aria-expanded', String(!on)); labMin.setAttribute('aria-label', on ? '展開說明與即時數據' : '收合說明與即時數據'); };
+  labMin.addEventListener('click', () => setMin(!lab.classList.contains('min')));
   const setLab = (on) => {
+    if (on) setMin(mqNarrow.matches);
     open(labBtn, lab, on); document.documentElement.classList.toggle('lab-on', on);
     cancelAnimationFrame(hudRaf);
-    if (on) { hud.gpu.textContent = canal.gpu || '—'; hud.gpu.title = hud.gpu.textContent; applyView(); hudLast = performance.now(); hudRaf = requestAnimationFrame(hudTick); }
+    if (on) { hud.gpu.textContent = gpuName(canal.gpu); hud.gpu.title = canal.gpu || ''; applyView(); hudLast = performance.now(); hudRaf = requestAnimationFrame(hudTick); }
     else { view.view = 0; view.solo = null; view.wire = false; view.peek = false; view.px = null; labWire.checked = false; canal.setView(view); }   // 關掉面板＝回到成品
   };
   labBtn.addEventListener('click', () => setLab(lab.hidden));
@@ -225,7 +230,7 @@ if (canal && dock) {
   setInterval(() => {
     const L = canal.light;
     for (const b of $$('[data-solo]', lab)) b.disabled = !L.on && !!b.dataset.solo;
-    if (todBtn.hidden && L.on && !hinted) { hinted = true; todBtn.classList.add('hint'); }
+    if (todBtn.hidden && L.on && !hinted) { hinted = true; todBtn.classList.add('hint'); tip.hidden = false; setTimeout(() => { tip.hidden = true; }, 14000); }
     todBtn.hidden = !L.on; if (!L.on && !todBox.hidden) open(todBtn, todBox, false);
     if (auto && L.on) { todRange.value = Math.round(L.tod * 100); showTod(L.tod); }
     const sr = stay.getBoundingClientRect(), ar = access.getBoundingClientRect();

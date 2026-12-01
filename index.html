@@ -68,7 +68,7 @@
 
 <div class="dock" id="dock" hidden>
   <div class="lab" id="lab" hidden role="group" aria-label="拆解模式">
-    <p class="lab-title">拆解<span>這個畫面是怎麼做出來的</span></p>
+    <p class="lab-title">拆解<span>這個畫面是怎麼做出來的</span><button type="button" class="lab-min" id="lab-min" aria-expanded="true" aria-label="收合說明與即時數據"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></p>
     <div class="seg" role="radiogroup" aria-label="檢視">
       <button type="button" role="radio" aria-checked="true" data-view="0">成品</button>
       <button type="button" role="radio" aria-checked="false" data-view="4">底圖</button>
@@ -95,6 +95,7 @@
       <div class="wide"><dt>顯示卡</dt><dd id="hud-gpu">—</dd></div>
     </dl>
   </div>
+  <p class="dock-tip" id="dock-tip" hidden>試試「光線」：把這條水路從深夜拖到日出</p>
   <div class="dock-row">
     <div class="tod" id="tod" hidden>
       <output class="tod-clock" id="tod-clock" for="tod-range">04:43</output>

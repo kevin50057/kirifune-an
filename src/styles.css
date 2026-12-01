@@ -41,6 +41,9 @@ main, .foot { position: relative; z-index: 1; }
 
 /* 頂欄 */
 .bar { position: fixed; inset: 0 0 auto 0; z-index: 20; height: var(--bar); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 var(--pad); transition: background-color .3s, border-color .3s; border-bottom: 1px solid transparent; }
+/* 頂欄後面墊一道往下化開的暗底：天亮的時候導覽字壓在亮的屋頂上也讀得到 */
+.bar::before { content: ""; position: absolute; inset: 0 0 -34px 0; z-index: -1; pointer-events: none; background: linear-gradient(rgba(12, 14, 22, .62), rgba(12, 14, 22, 0)); transition: opacity .3s; }
+.bar.solid::before { opacity: 0; }
 .bar.solid { background: rgba(12, 14, 22, .95); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-bottom-color: var(--line); }
 .brand { display: flex; align-items: baseline; gap: 10px; text-decoration: none; min-height: 44px; padding-top: 6px; white-space: nowrap; }
 .brand-name { font-family: var(--serif); font-size: 24px; letter-spacing: .12em; }
@@ -68,7 +71,7 @@ main, .foot { position: relative; z-index: 1; }
 .dock[hidden], .no-gl .dock { display: none; }
 /* 拆解面板開著時，蓋在場景上的文案先退到幾乎看不見：這時要看的是後面那張畫面 */
 .hero > *, #journey, .reserve > * { transition: opacity .35s; }
-.lab-on .hero > *, .lab-on #journey, .lab-on .reserve > * { opacity: .12; }
+.lab-on .hero > *, .lab-on #journey, .lab-on .reserve > * { opacity: 0; pointer-events: none; }
 .dock.away { opacity: 0; pointer-events: none; }
 .dock-row { display: flex; align-items: center; gap: 8px; }
 .dock-btn { flex: none; min-width: 44px; height: 44px; border-radius: 999px; border: 1px solid rgba(247, 236, 221, .3); background: rgba(12, 14, 22, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--cream); display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; padding: 0 16px 0 13px; font: inherit; font-size: 13.5px; letter-spacing: .1em; position: relative; }
@@ -90,13 +93,24 @@ main, .foot { position: relative; z-index: 1; }
 .tod input[type="range"]::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, #1a2038, #5d6a9c 35%, #f4b8a6 78%, #ffd9a8); }
 .tod input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7.5px; border-radius: 50%; background: var(--cream); border: 2px solid var(--ink); box-shadow: 0 0 0 1px rgba(247, 236, 221, .5); }
 .tod input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--cream); border: 2px solid var(--ink); box-shadow: 0 0 0 1px rgba(247, 236, 221, .5); }
+.tod input[type="range"]:focus-visible { outline: none; }
+.tod input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--amber); }
+.tod input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--amber); }
 .tod-auto { min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(247, 236, 221, .28); background: transparent; color: var(--cream); font: inherit; font-size: 13px; letter-spacing: .08em; cursor: pointer; white-space: nowrap; position: relative; }
 .tod-auto::after { content: ""; position: absolute; inset: -7px -4px; }
 .tod-auto[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: var(--ink); font-weight: 700; }
 .lab { width: min(318px, calc(100vw - 28px)); max-height: min(70vh, 560px); overflow: auto; padding: 16px 16px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(12, 14, 22, .86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); display: grid; gap: 10px; }
 .lab[hidden] { display: none; }
 .lab-title { margin: 0; font-family: var(--serif); font-size: 22px; letter-spacing: .1em; display: flex; align-items: baseline; gap: 10px; }
-.lab-title span { font-family: var(--sans); font-size: 12.5px; letter-spacing: .04em; opacity: .7; }
+.lab-title span { font-family: var(--sans); font-size: 12.5px; letter-spacing: .04em; opacity: .7; flex: 1; }
+.lab-min { flex: none; width: 32px; height: 32px; margin: -4px -6px -4px 0; border: 0; border-radius: 50%; background: transparent; color: var(--cream); display: grid; place-items: center; cursor: pointer; position: relative; }
+.lab-min::after { content: ""; position: absolute; inset: -6px; }
+.lab-min svg { width: 18px; height: 18px; transition: transform .25s; }
+.lab-min[aria-expanded="false"] svg { transform: rotate(180deg); }
+.lab.min .chk, .lab.min .lab-note, .lab.min .hud { display: none; }
+.dock-tip { margin: 0; padding: 9px 14px; border-radius: 10px; border: 1px solid rgba(255, 174, 98, .5); background: rgba(12, 14, 22, .88); font-size: 13px; letter-spacing: .04em; max-width: min(300px, calc(100vw - 28px)); }
+.dock-tip[hidden] { display: none; }
+.dock.compact .dock-tip, .dock.tod-open .dock-tip { display: none; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .seg button { flex: 1; min-height: 38px; padding: 0 2px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--cream); font: inherit; font-size: 13.5px; letter-spacing: .04em; cursor: pointer; white-space: nowrap; }
 .seg button:last-child { border-right: 0; }
@@ -107,6 +121,7 @@ main, .foot { position: relative; z-index: 1; }
 .lab-note { margin: 0; font-size: 12.5px; line-height: 1.65; opacity: .82; min-height: 4.95em; }
 .hud { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 12.5px; }
 .hud .wide { grid-column: 1 / -1; }
+.hud .wide dd { white-space: normal; }
 .hud div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
 .hud dt { opacity: .6; flex: none; }
 .hud dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
