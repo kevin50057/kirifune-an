@@ -1,0 +1,615 @@
+# 離線底圖：由 build_street.py 在 MODE=plates 時於幾何建好之後 exec（共用它的全域：P、MATS、WILLOW、pack、lin…）
+# 同一份幾何，改用掃描的 PBR 材質（ambientCG，CC0）＋ Cycles 完整算圖：體積霧、景深、真的反射水面。
+# 用法：MODE=plates DEVICE=desk|m390 STATIONS=hero,t0,... RES=1920x1200 RSPP=160 python3 blender/build_street.py
+TEX = os.environ.get('TEX_DIR') or os.path.join(ROOT, 'blender', 'textures', 'cache', 'tex')   # 先跑 blender/textures/fetch.py
+DEVICE = os.environ.get('DEVICE', 'desk'); PORT = 1.0 if DEVICE != 'desk' else 0.0
+RW, RH = [int(v) for v in os.environ.get('RES', '960x600' if not PORT else '540x1170').split('x')]
+RSPP = int(os.environ.get('RSPP', 48)); WANT = os.environ.get('STATIONS', 'hero').split(',')
+EA = int(os.environ.get('EATLAS', 4096)); ATLAS = EA
+POUT = os.environ.get('PLATE_DIR') or os.path.join(ROOT, 'assets', 'plates'); os.makedirs(POUT, exist_ok=True)
+KCAM = float(os.environ.get('KCAM', 0.25)); KLIT = float(os.environ.get('KLIT', 3.2)); FOGD = float(os.environ.get('FOG', 0.011))
+RP = random.Random(909)
+
+# ---------------------------------------------------------------- 0. 只在完整算圖時做的場景調整
+PLANTS = []
+def _drop(p):
+    a = np.array(p['pts'], dtype=float); c = a.mean(0)
+    if c[2] < -69.0: return True                                   # 運河盡頭那道擋牆：拿掉，水路消失在霧裡
+    if p['mat'] == 'stone_block' and p['w'] <= 0.16 and p['h'] <= 0.16 and 0.68 < c[1] < 0.8 and CANAL - 0.2 < abs(c[0]) < CANAL + 0.02: return True   # 牆面上看不出是什麼的排水口石塊
+    if p['mat'] == 'bark' and p['nu'] == 8 and p['nv'] == 5: return True   # 樹幹上的瘤：近看像黏上去的球
+    if p['mat'] == 'plant': PLANTS.append((c, float((a.max(0) - a.min(0)).max()) / 2)); return True   # 盆栽的葉團改成一片片葉子（見 foliage）
+    return False
+# 護岸改用整面掃描的石牆（真的位移），原本一塊塊拼的石頭拿掉；樹換成掃描的整棵樹，自製的樹幹也拿掉
+SPANS = []
+for p in P:
+    if p['mat'] == 'stone_joint':
+        a_ = np.array(p['pts'], dtype=float); SPANS.append((1 if a_[:, 0].mean() > 0 else -1, float(a_[:, 2].max()), float(a_[:, 2].min())))
+MODELS_ON = os.environ.get('MODELS', '1') == '1'
+P[:] = [p for p in P if not _drop(p) and not (MODELS_ON and p['mat'] in ('stone_block', 'bark'))]
+MATS['stone_canal'] = MATS['stone_block']
+# 門前的雜物：酒樽、梯子、水甕、木箱、竹帚、收起的傘、落水管——每戶不一樣，街面才不像同一個模組複製出來的
+def street_props():
+    rq = random.Random(515); occ = {-1: [], 1: []}
+    for p in P:
+        c = np.array(p['pts'], dtype=float).mean(0); sd = 1 if c[0] > 0 else -1
+        if CANAL + 0.25 < abs(c[0]) < FX + 0.05 and Y0 - 0.05 < c[1] < Y0 + 1.1 and p['mat'] in ('felt', 'pot', 'glow_lantern', 'door', 'noren_indigo', 'noren_peach', 'noren_mauve', 'noren_cream', 'bark', 'stone_cope'): occ[sd].append(c[2])
+    def free(sd, z, r=0.75):
+        if sd > 0 and NZ0 - 1.2 < z < NZ1 + 1.2: return False
+        if -32.5 < z < -27.5: return False
+        return all(abs(z - o) > r for o in occ[sd])
+    def disc(c, r, mat): cyl(c, (c[0], c[1] + 0.012, c[2]), r, mat, n=12, r1=0.002, dens=0.7)
+    def barrel(x, y, z, r=0.27, h=0.5):   # 菰樽：稻草蓆包著、兩道繩
+        piece('straw'); cyl((x, y, z), (x, y + h, z), r * 0.94, 'straw', n=14, r1=r); disc((x, y + h, z), r, 'straw'); piece_end()
+        for hh in (0.12, 0.38): cyl((x, y + h * hh / 0.5, z), (x, y + h * hh / 0.5 + 0.022, z), r * 1.0 + 0.008, 'rope', n=14, dens=0.6)
+    def barrels(sd, z):
+        x = sd * (FX - 0.36)
+        barrel(x, Y0, z - 0.29); barrel(x, Y0, z + 0.29)
+        if rq.random() < 0.7: barrel(x, Y0 + 0.5, z + rq.uniform(-0.05, 0.05), 0.26, 0.48)
+    def ladder(sd, z):
+        L_ = rq.uniform(2.4, 3.1); lean = 0.5
+        for dz in (-0.2, 0.2): bar((sd * (FX - 0.12 - lean), Y0, z + dz), (sd * (FX - 0.12), Y0 + L_, z + dz), 0.035, 0.06, 'wood_h', dens=0.7)
+        n_ = int(L_ / 0.3)
+        for i in range(1, n_):
+            t = i / n_; bar((sd * (FX - 0.12 - lean * (1 - t)), Y0 + L_ * t, z - 0.2), (sd * (FX - 0.12 - lean * (1 - t)), Y0 + L_ * t, z + 0.2), 0.03, 0.03, 'wood_h', caps='', dens=0.6)
+    def jar(sd, z):
+        x = sd * (FX - 0.34); r = rq.uniform(0.2, 0.26)
+        ellipsoid((x, Y0 + r * 1.15, z), r, r * 1.15, 'pot', nu=12, nv=7, trunc=1.15)
+        cyl((x, Y0 + r * 2.2, z), (x, Y0 + r * 2.2 + 0.04, z), r * 0.5, 'pot', n=12, r1=r * 0.56, dens=0.6)
+        if rq.random() < 0.6: disc((x, Y0 + r * 2.2 + 0.04, z), r * 0.62, 'wood_h')
+    def crates(sd, z):
+        x = sd * (FX - 0.34); y = Y0
+        for i in range(rq.randint(2, 3)):
+            w_, h_, d_ = rq.uniform(0.42, 0.52), rq.uniform(0.24, 0.3), rq.uniform(0.32, 0.4)
+            piece('wood_under', 0.2); box((x + rq.uniform(-0.03, 0.03), y + h_ / 2, z + rq.uniform(-0.04, 0.04)), (d_, h_, w_), 'wood_under', ry=rq.uniform(-0.12, 0.12)); piece_end(); y += h_ + 0.004
+    def broom(sd, z):
+        x0_, x1_ = sd * (FX - 0.42), sd * (FX - 0.1)
+        cyl((x0_, Y0 + 0.28, z), (x1_, Y0 + 1.5, z + 0.05), 0.012, 'bamboo', n=5, dens=0.6)
+        cyl((x0_ - sd * 0.06, Y0 + 0.0, z - 0.01), (x0_, Y0 + 0.3, z), 0.1, 'straw', n=8, r1=0.02, dens=0.7)
+    def umbrellas(sd, z):
+        x = sd * (FX - 0.3)
+        piece('wood_h'); cyl((x, Y0, z), (x, Y0 + 0.42, z), 0.13, 'wood_h', n=10, r1=0.15); piece_end()
+        for i in range(rq.randint(2, 3)):
+            a_ = rq.uniform(0, 6.28); k_ = rq.uniform(0.05, 0.11); m_ = rq.choice(('noren_mauve', 'felt', 'noren_indigo', 'noren_cream'))
+            b_ = (x + math.cos(a_) * 0.04, Y0 + 0.06, z + math.sin(a_) * 0.04); t_ = (x + math.cos(a_) * (0.04 + k_ * 2), Y0 + 0.95, z + math.sin(a_) * (0.04 + k_ * 2))
+            cyl(b_, t_, 0.022, m_, n=6, r1=0.045, dens=0.6); cyl(t_, (t_[0] + (t_[0] - b_[0]) * 0.14, t_[1] + 0.13, t_[2] + (t_[2] - b_[2]) * 0.14), 0.008, 'bamboo', n=4, dens=0.5)
+    def pipe(sd, z):
+        x = sd * (FX - 0.05); top = Y0 + rq.uniform(4.6, 5.3)
+        cyl((x, Y0, z), (x, top, z), 0.034, 'copper', n=7, dens=0.5)
+        for yy in (Y0 + 0.5, Y0 + 2.4, top - 0.4): box((x + sd * 0.02, yy, z), (0.05, 0.035, 0.1), 'iron', dens=0.5)
+    kinds = [barrels, ladder, jar, crates, broom, umbrellas, jar, crates]
+    for sd in (-1, 1):
+        z = 5.2 - rq.uniform(0, 1.5); last = None
+        while z > -27.0:
+            if free(sd, z):
+                k = rq.choice([q for q in kinds if q is not last]); k(sd, z); last = k; occ[sd].append(z)
+            z -= rq.uniform(2.3, 4.6)
+        z = 4.0
+        while z > -27.0:
+            if not (sd > 0 and NZ0 - 0.5 < z < NZ1 + 0.5) and not (-32.5 < z < -28.0): pipe(sd, z + rq.uniform(-0.4, 0.4))
+            z -= rq.uniform(4.5, 7.5)
+if os.environ.get('MODELS', '1') != '1': street_props()   # 有掃描模型時由 dress.py 擺真的東西
+def lamp_state(p):   # 每盞燈、每扇窗各自的亮度與色溫；約三成沒點（清晨五點不會家家都亮著）
+    c = np.array(p['pts'], dtype=float).mean(0); rr = random.Random(int(round(c[0] / 0.4)) * 7919 + int(round(c[1] / 0.6)) * 104729 + int(round(c[2] / 0.4)) * 1299709 + 17)
+    kind = p['emis'].get('kind', ''); g = rr.uniform(0.7, 1.3); wm_ = rr.random(); q = rr.random()
+    off = q < (0.3 if kind in ('shoji', 'bars') else 0.24 if kind in ('chochin', 'chochin_cream', 'andon') else 0.0)
+    if p['obj'] in ('boat', 'prow') or p['mat'] == 'glow_room': off = False
+    if off: g = 0.012
+    return [g, g * (0.84 + 0.16 * wm_), g * (0.66 + 0.34 * wm_), 1.0]
+
+# ---------------------------------------------------------------- 1. 發光與有字的面片：單獨一張高密度貼圖
+_src = open(os.path.join(ROOT, 'blender', 'build_street.py'), encoding='utf-8').read()
+exec(compile(_src[_src.index("RAMPS = {"):_src.index("for p in P:\n    if p['emis']: paint(p)")], 'paint_section', 'exec'), globals())
+for p in P:
+    p['atlas'] = 0 if (p['emis'] or p.get('mark')) else 9; p['rect'] = (1, 1, 0, 0)
+D = 3200.0
+while not pack(D, 0): D *= 0.93
+DENS = [D, D, D]; print('emissive atlas texel/m', round(D, 1), 'patches', sum(1 for p in P if p['atlas'] == 0))
+PX = [np.zeros((EA, EA, 3), dtype=np.float32)]
+for p in P:
+    if p['emis']: paint(p)
+EM = PX[0]
+PX = [np.ones((EA, EA, 3), dtype=np.float32)]
+for p in P:
+    if p.get('mark') and not p['emis'] and p['rect'][2] >= 6 and p['rect'][3] >= 6: decal(p)
+DC = PX[0]; del PX
+def np_image(name, arr):
+    im = bpy.data.images.new(name, EA, EA, alpha=False, float_buffer=True, is_data=True)
+    buf = np.ones((EA, EA, 4), dtype=np.float32); buf[:, :, :3] = arr; im.pixels.foreach_set(buf.ravel()); im.update(); return im
+IM_EM = np_image('emission', EM); IM_DC = np_image('decal', DC); del EM, DC
+
+# ---------------------------------------------------------------- 2. 掃描材質
+# name: (資產, 一張貼圖鋪幾公尺, 木紋轉 90°, 色調, 粗糙度倍率, 法線強度, 濕水線, 彩度)
+PBR = {
+    'wood_v': ('weathered_planks', 2.0, 0, (1.0, 0.97, 0.94), 1.0, 1.0, 0, 0.9), 'wood_v2': ('old_planks_02', 2.0, 0, (0.95, 0.92, 0.9), 1.0, 1.0, 0, 0.9),
+    'door': ('black_painted_planks', 1.8, 0, (1.6, 1.5, 1.4), 1.0, 1.0, 0, 1.0),
+    'stone_canal': ('japanese_stone_wall', 2.4, 0, (0.82, 0.82, 0.84), 1.0, 1.0, 1, 0.9),
+    'wood_post': ('Planks027B', 0.7, 1, (0.5, 0.46, 0.42), 1.0, 1.0, 1, 0.7), 'wood_h': ('weathered_brown_planks', 1.6, 1, (0.9, 0.86, 0.82), 1.1, 0.8, 0, 0.9),
+    'wood_under': ('Planks024A', 1.4, 1, (0.9, 0.86, 0.8), 1.0, 0.8, 0, 1.0), 'signboard': ('Wood016', 0.6, 1, (0.9, 0.84, 0.76), 1.0, 0.6, 0, 0.8),
+    'interior': ('PaintedPlaster011', 1.6, 0, (1.0, 0.92, 0.8), 1.0, 0.5, 0, 0.25),
+    'plaster': ('PaintedPlaster011', 1.8, 0, (1.0, 0.98, 0.95), 1.0, 0.8, 0, 0.25), 'ochre': ('PaintedPlaster012', 1.8, 0, (0.95, 0.8, 0.6), 1.0, 0.8, 0, 0.6),
+    'paper_dim': ('PaintedPlaster017', 1.2, 0, (0.5, 0.47, 0.42), 1.0, 0.3, 0, 0.4), 'lantern_off': ('PaintedPlaster017', 0.5, 0, (0.75, 0.7, 0.62), 1.0, 0.3, 0, 0.4),
+    'tile': ('RoofingTiles013A', 1.5, 0, (0.85, 0.87, 0.92), 0.8, 1.0, 0, 1.0),
+    'stone_block': ('Rock032', 1.3, 0, (0.78, 0.78, 0.8), 1.0, 1.2, 1, 1.0), 'stone_joint': ('Rock031', 1.0, 0, (0.4, 0.44, 0.34), 1.0, 0.5, 1, 1.0),
+    'stone_wall': ('japanese_stone_wall', 2.4, 0, (0.82, 0.82, 0.84), 1.0, 1.0, 1, 0.9), 'stone_front': ('stone_wall_04', 2.0, 0, (1.0, 1.0, 1.0), 1.0, 1.0, 1, 0.9),
+    'stone_base': ('mossy_cobblestone', 1.6, 0, (0.75, 0.75, 0.75), 1.0, 1.0, 0, 0.8), 'stone_cope': ('Rock002', 0.9, 0, (0.9, 0.9, 0.92), 1.0, 1.0, 0, 1.0),
+    'stone_vous': ('Rock032', 1.0, 0, (1.12, 1.1, 1.06), 1.0, 1.0, 1, 0.8), 'stone_soffit': ('Rock020', 1.6, 0, (0.6, 0.62, 0.6), 1.0, 1.0, 1, 0.8),
+    'stone_pave': ('PavingStones002', 1.6, 0, (0.72, 0.72, 0.74), 0.9, 1.0, 0, 0.8), 'stone_bridge': ('Rock032', 1.4, 0, (0.8, 0.8, 0.82), 1.0, 1.0, 0, 1.0),
+    'bark': ('Bark001', 0.22, 0, (0.5, 0.47, 0.44), 1.0, 1.2, 0, 0.6), 'pot': ('Rock002', 0.4, 0, (0.4, 0.33, 0.3), 0.8, 0.6, 0, 1.0),
+    'boat_hull': ('wood_planks_dirt', 1.6, 1, (0.8, 0.78, 0.76), 0.9, 1.0, 2, 0.9), 'boat_in': ('Planks024A', 1.1, 1, (0.95, 0.9, 0.84), 1.0, 1.0, 0, 1.0),
+    'boat_deck': ('Planks027B', 0.9, 1, (0.72, 0.66, 0.58), 1.0, 1.0, 0, 0.8), 'boat_rail': ('Wood016', 0.8, 1, (0.6, 0.54, 0.48), 1.0, 0.8, 0, 0.8),
+    'boat_cap': ('Wood016', 0.8, 1, (0.7, 0.65, 0.6), 1.0, 0.8, 0, 0.8), 'boat_roof': ('japanese_cedar_bark', 1.0, 1, (0.8, 0.78, 0.76), 1.0, 1.2, 0, 0.7),
+    'straw': ('Planks027B', 0.45, 1, (0.62, 0.52, 0.34), 1.0, 1.2, 0, 0.7),
+    'boat_roof_under': ('Planks024A', 1.0, 1, (1.0, 0.94, 0.86), 1.0, 0.8, 0, 1.0), 'oar': ('Wood016', 0.8, 1, (0.6, 0.54, 0.46), 1.0, 0.6, 0, 0.8),
+}
+FLAT = {  # 沒有掃描材質可配的小東西：單色
+    'plant': ((0.035, 0.06, 0.03), 0.6), 'straw': ((0.42, 0.34, 0.18), 0.8), 'bamboo_node': ((0.14, 0.12, 0.07), 0.5), 'bamboo': ((0.2, 0.17, 0.1), 0.5),
+    'bamboo_pole': ((0.16, 0.14, 0.09), 0.55), 'sudare': ((0.2, 0.16, 0.09), 0.8), 'copper': ((0.06, 0.09, 0.07), 0.45), 'rope': ((0.2, 0.17, 0.12), 0.95),
+    'rope_pale': ((0.27, 0.23, 0.16), 0.95), 'tatami': ((0.4, 0.38, 0.2), 0.8), 'tatami_heri': ((0.012, 0.016, 0.04), 0.7), 'iron': ((0.012, 0.012, 0.014), 0.5),
+    'noren_indigo': ((0.02, 0.03, 0.09), 0.9), 'noren_peach': ((0.46, 0.26, 0.2), 0.9), 'noren_mauve': ((0.33, 0.25, 0.3), 0.9), 'noren_cream': ((0.42, 0.38, 0.31), 0.9),
+    'felt': ((0.075, 0.02, 0.018), 0.95),
+}
+LITMUL = {'glow_room': 0.3, 'glow_ember': 0.6}
+_IMG = {}
+def tex_img(asset, kind, srgb=False):
+    key = asset + kind
+    if key not in _IMG:
+        im = bpy.data.images.load(os.path.join(TEX, asset, '%s_%s.jpg' % (asset, kind))); im.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; _IMG[key] = im
+    return _IMG[key]
+def make_pbr():
+    out = {}
+    for name, (c1, c2, sc, bump, kind, ex) in MATS.items():
+        m = bpy.data.materials.new(name); bs = principled(m); nt = m.node_tree; N = nt.nodes; L = nt.links
+        uvd = N.new('ShaderNodeUVMap'); uvd.uv_map = 'det'; uva = N.new('ShaderNodeUVMap'); uva.uv_map = 'UVMap'
+        dc = N.new('ShaderNodeTexImage'); dc.image = IM_DC; dc.interpolation = 'Linear'; L.new(uva.outputs[0], dc.inputs[0])
+        tone = N.new('ShaderNodeAttribute'); tone.attribute_name = 'tone'
+        def times(a_sock, b_sock=None, b_val=None):
+            mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1.0
+            L.new(a_sock, mx.inputs[6])
+            if b_sock is not None: L.new(b_sock, mx.inputs[7])
+            else: mx.inputs[7].default_value = tuple(b_val) + (1,)
+            return mx.outputs[2]
+        if kind == 'emit':   # 窗紙與提燈：鏡頭看到的是畫好的紙面（不過曝），照亮周圍用的是另一個強度
+            em = N.new('ShaderNodeTexImage'); em.image = IM_EM; L.new(uva.outputs[0], em.inputs[0])
+            lp = N.new('ShaderNodeLightPath'); mxs = N.new('ShaderNodeMix'); mxs.data_type = 'FLOAT'
+            mxs.inputs[2].default_value = ex['strength'] * KLIT * LITMUL.get(name, 1.0); mxs.inputs[3].default_value = KCAM
+            vis = N.new('ShaderNodeMath'); vis.operation = 'MAXIMUM'; L.new(lp.outputs['Is Camera Ray'], vis.inputs[0]); L.new(lp.outputs['Is Glossy Ray'], vis.inputs[1]); L.new(vis.outputs[0], mxs.inputs[0])   # 水裡的倒影也算「看到的」
+            bs.inputs['Base Color'].default_value = (0.5, 0.42, 0.3, 1); bs.inputs['Roughness'].default_value = 0.8
+            gm = N.new('ShaderNodeGamma'); gm.inputs['Gamma'].default_value = float(os.environ.get('EGAMMA', 2.2)); L.new(em.outputs[0], gm.inputs['Color'])
+            mxc = N.new('ShaderNodeMix'); mxc.data_type = 'RGBA'; L.new(vis.outputs[0], mxc.inputs[0]); L.new(em.outputs[0], mxc.inputs[6]); L.new(gm.outputs[0], mxc.inputs[7])
+            L.new(times(mxc.outputs[2], b_sock=tone.outputs['Color']), bs.inputs['Emission Color']); L.new(mxs.outputs[0], bs.inputs['Emission Strength'])
+        elif name in PBR:
+            asset, size, rot, tint, rmul, nstr, wet, sat = PBR[name]
+            mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1 / size, 1 / size, 1); mp.inputs['Rotation'].default_value = (0, 0, math.pi / 2 if rot else 0)
+            L.new(uvd.outputs[0], mp.inputs[0])
+            tc = N.new('ShaderNodeTexImage'); tc.image = tex_img(asset, 'Color', True); L.new(mp.outputs[0], tc.inputs[0])
+            tr = N.new('ShaderNodeTexImage'); tr.image = tex_img(asset, 'Roughness'); L.new(mp.outputs[0], tr.inputs[0])
+            tn = N.new('ShaderNodeTexImage'); tn.image = tex_img(asset, 'NormalGL'); L.new(mp.outputs[0], tn.inputs[0])
+            nm = N.new('ShaderNodeNormalMap'); nm.uv_map = 'det'; nm.inputs['Strength'].default_value = nstr; L.new(tn.outputs[0], nm.inputs['Color'])
+            hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = sat; L.new(tc.outputs[0], hs.inputs['Color'])
+            col = times(times(times(hs.outputs[0], b_val=tint), b_sock=dc.outputs[0]), b_sock=tone.outputs['Color'])
+            rgh = N.new('ShaderNodeMath'); rgh.operation = 'MULTIPLY'; rgh.inputs[1].default_value = rmul; rgh.use_clamp = True; L.new(tr.outputs[0], rgh.inputs[0]); rough = rgh.outputs[0]
+            if wet:   # 水線：貼水一截是濕的——顏色深、帶綠、表面光滑；邊緣不齊
+                geo = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
+                nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.0; nz.inputs['Detail'].default_value = 4.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
+                ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.22; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
+                top = 0.3 if wet == 1 else 0.16
+                mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.05; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
+                mg = N.new('ShaderNodeMapRange'); mg.inputs['From Min'].default_value = top - 0.3; mg.inputs['From Max'].default_value = top - 0.12; L.new(ma.outputs[0], mg.inputs['Value'])   # 0 青苔 → 1 無
+                wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.42, 0.44, 0.4, 1)
+                inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(mr.outputs[0], inv.inputs[1]); L.new(inv.outputs[0], wm.inputs[0]); L.new(col, wm.inputs[6])
+                am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.5, 0.82, 0.3)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
+                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = 0.2; L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
+            if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
+                g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
+                mps = N.new('ShaderNodeMapping'); mps.inputs['Scale'].default_value = (7.0, 7.0, 0.45); L.new(g2.outputs['Position'], mps.inputs[0])
+                nzs = N.new('ShaderNodeTexNoise'); nzs.inputs['Scale'].default_value = 1.0; nzs.inputs['Detail'].default_value = 3.0; L.new(mps.outputs[0], nzs.inputs['Vector'])
+                st1 = N.new('ShaderNodeMapRange'); st1.inputs['From Min'].default_value = 0.52; st1.inputs['From Max'].default_value = 0.72; st1.inputs['To Min'].default_value = 1.0; st1.inputs['To Max'].default_value = 0.58; L.new(nzs.outputs[0], st1.inputs['Value'])
+                col = times(col, b_sock=st1.outputs[0])
+                bk = N.new('ShaderNodeMapRange'); bk.inputs['From Min'].default_value = -0.5; bk.inputs['From Max'].default_value = 0.5; L.new(s2.outputs['X'], bk.inputs['Value'])
+                bt = N.new('ShaderNodeMix'); bt.data_type = 'RGBA'; bt.inputs[6].default_value = (0.9, 0.95, 1.02, 1); bt.inputs[7].default_value = (1.06, 0.99, 0.9, 1); L.new(bk.outputs[0], bt.inputs[0])
+                col = times(col, b_sock=bt.outputs[2])
+                if wet == 1:
+                    nze = N.new('ShaderNodeTexNoise'); nze.inputs['Scale'].default_value = 2.2; nze.inputs['Detail'].default_value = 5.0; L.new(g2.outputs['Position'], nze.inputs['Vector'])
+                    me_ = N.new('ShaderNodeMath'); me_.operation = 'MULTIPLY_ADD'; me_.inputs[1].default_value = -0.3; L.new(nze.outputs[0], me_.inputs[0]); L.new(s2.outputs['Z'], me_.inputs[2])
+                    e1 = N.new('ShaderNodeMapRange'); e1.inputs['From Min'].default_value = 0.2; e1.inputs['From Max'].default_value = 0.27; L.new(me_.outputs[0], e1.inputs['Value'])
+                    e2 = N.new('ShaderNodeMapRange'); e2.inputs['From Min'].default_value = 0.27; e2.inputs['From Max'].default_value = 0.44; e2.inputs['To Min'].default_value = 1.0; e2.inputs['To Max'].default_value = 0.0; L.new(me_.outputs[0], e2.inputs['Value'])
+                    ee_ = N.new('ShaderNodeMath'); ee_.operation = 'MULTIPLY'; L.new(e1.outputs[0], ee_.inputs[0]); L.new(e2.outputs[0], ee_.inputs[1])
+                    ef = N.new('ShaderNodeMath'); ef.operation = 'MULTIPLY'; ef.inputs[1].default_value = 0.5; L.new(ee_.outputs[0], ef.inputs[0])
+                    em_ = N.new('ShaderNodeMix'); em_.data_type = 'RGBA'; em_.inputs[7].default_value = (0.5, 0.5, 0.47, 1); L.new(ef.outputs[0], em_.inputs[0]); L.new(col, em_.inputs[6]); col = em_.outputs[2]
+            nrm_out = nm.outputs[0]
+            if name == 'tile':   # 本瓦：一壟一壟的圓脊與一排排的搭接
+                su = N.new('ShaderNodeSeparateXYZ'); L.new(uvd.outputs[0], su.inputs[0])
+                def wave(sock, freq, pw_):
+                    a_ = N.new('ShaderNodeMath'); a_.operation = 'MULTIPLY'; a_.inputs[1].default_value = freq; L.new(sock, a_.inputs[0])
+                    b_ = N.new('ShaderNodeMath'); b_.operation = 'SINE'; L.new(a_.outputs[0], b_.inputs[0])
+                    c_ = N.new('ShaderNodeMath'); c_.operation = 'ABSOLUTE'; L.new(b_.outputs[0], c_.inputs[0])
+                    d_ = N.new('ShaderNodeMath'); d_.operation = 'POWER'; d_.inputs[1].default_value = pw_; L.new(c_.outputs[0], d_.inputs[0]); return d_.outputs[0]
+                hsum = N.new('ShaderNodeMath'); hsum.operation = 'MULTIPLY_ADD'; hsum.inputs[1].default_value = 0.25; L.new(wave(su.outputs['Y'], math.pi / 0.3, 8.0), hsum.inputs[0]); L.new(wave(su.outputs['X'], math.pi / 0.25, 0.6), hsum.inputs[2])
+                tb = N.new('ShaderNodeBump'); tb.inputs['Strength'].default_value = 0.9; tb.inputs['Distance'].default_value = 0.03; L.new(hsum.outputs[0], tb.inputs['Height']); L.new(nm.outputs[0], tb.inputs['Normal']); nrm_out = tb.outputs[0]
+            L.new(col, bs.inputs['Base Color']); L.new(rough, bs.inputs['Roughness']); L.new(nrm_out, bs.inputs['Normal'])
+        else:
+            c, r = FLAT.get(name, ((0.2, 0.2, 0.2), 0.8)); nzf = N.new('ShaderNodeTexNoise'); nzf.inputs['Scale'].default_value = 60.0; nzf.inputs['Detail'].default_value = 5.0
+            L.new(uvd.outputs[0], nzf.inputs['Vector'])
+            mr = N.new('ShaderNodeMapRange'); mr.inputs['To Min'].default_value = 0.7; mr.inputs['To Max'].default_value = 1.15; L.new(nzf.outputs[0], mr.inputs['Value'])
+            col = times(times(times(mr.outputs[0], b_val=c), b_sock=dc.outputs[0]), b_sock=tone.outputs['Color']); L.new(col, bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = r
+            bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.25; bp.inputs['Distance'].default_value = 0.004; L.new(nzf.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], bs.inputs['Normal'])
+        out[name] = m
+    return out
+FORCE_V = FORCE_V | {'tile'}
+mats = make_pbr()
+OBN = ('street0', 'street5', 'boat', 'prow', 'street3', 'street4', 'street1', 'street6', 'street2', 'street7')
+OB = {n: build_object(n, mats, origin=BOAT_POS if n == 'boat' else PROW_POS if n == 'prow' else (0, 0, 0)) for n in OBN}
+def add_det(name, origin):   # 公尺為單位、順著木紋方向的 UV，每片有自己的隨機位移（每塊石頭、每片木板取到貼圖的不同位置）
+    uv = []; tn_ = []
+    for p in P:
+        if p['obj'] != name: continue
+        k_ = 0.05 if p['mat'].startswith('stone') or p['mat'] in ('tile', 'bark') else 0.03
+        tc_ = [p['tone'] * (1 + RP.uniform(-k_, k_)) for _ in range(3)] + [1.0]
+        if p['mat'] in ('wood_v', 'wood_v2', 'door', 'wood_post', 'wood_h', 'wood_under'):   # 木料：新舊深淺不一，有的偏灰、有的偏紅
+            v_ = RP.uniform(0.8, 1.22); g_ = RP.uniform(-1, 1)
+            c_ = np.array(p['pts'], dtype=float).mean(0)   # 同一戶的木料是同一批：整戶偏深或偏淺、偏灰或偏紅，戶與戶之間才看得出差別
+            for hi_, (hs_, hz_, hw_) in enumerate(HOUSES):
+                if (c_[0] > 0) == (hs_ > 0) and abs(c_[2] - hz_) <= hw_ / 2 and abs(c_[0]) > FX - 0.7:
+                    hr_ = random.Random(hi_ * 7919 + 3); v_ *= hr_.choice((0.5, 0.62, 0.78, 0.95, 1.12)); g_ = 0.6 * g_ + 1.3 * hr_.uniform(-1, 1); break
+            tc_ = [p['tone'] * v_ * (1 + 0.07 * g_), p['tone'] * v_, p['tone'] * v_ * (1 - 0.09 * g_), 1.0]
+        if p['emis']: tc_ = lamp_state(p)
+        tn_ += [tc_] * ((p['nu'] + 1) * (p['nv'] + 1))
+        nu, nv = p['nu'], p['nv']; swap = p['mat'] not in FORCE_V and p['w'] > p['h']; ox, oy = RP.random() * 7, RP.random() * 7
+        for j in range(nv + 1):
+            for i in range(nu + 1):
+                x, y, z = p['pts'][j * (nu + 1) + i]; um, vm = i / nu * p['w'], j / nv * p['h']
+                if p['planar']: uv.append((x - origin[0] + 8, z - origin[2] + 16))
+                else: uv.append((vm + ox, um + oy) if swap else (um + ox, vm + oy))
+    me = OB[name].data; l = me.uv_layers.new(name='det')
+    vi = np.zeros(len(me.loops), dtype=np.int32); me.loops.foreach_get('vertex_index', vi)
+    l.data.foreach_set('uv', np.array(uv, dtype=np.float32)[vi].ravel())
+    ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.array(tn_, dtype=np.float32).ravel())
+for n in OBN: add_det(n, BOAT_POS if n == 'boat' else PROW_POS if n == 'prow' else (0, 0, 0))
+
+# ---------------------------------------------------------------- 3. 柳葉：真的葉片卡（LeafSet013），一枝一枝掛下來
+def willow_leaves():
+    op = np.asarray(__import__('PIL.Image', fromlist=['Image']).open(os.path.join(TEX, 'LeafSet013', 'LeafSet013_Opacity.jpg')).convert('L').resize((512, 256))) > 100
+    # 找出貼圖裡每片葉子的範圍（連通區塊的外框）
+    lab = np.zeros(op.shape, int); boxes = []; cur = 0
+    for y0 in range(0, 256, 2):
+        for x0 in range(0, 512, 2):
+            if op[y0, x0] and not lab[y0, x0]:
+                cur += 1; st_ = [(y0, x0)]; lab[y0, x0] = cur; ys, xs = [y0], [x0]
+                while st_:
+                    y, x = st_.pop()
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        yy, xx = y + dy, x + dx
+                        if 0 <= yy < 256 and 0 <= xx < 512 and op[yy, xx] and not lab[yy, xx]: lab[yy, xx] = cur; st_.append((yy, xx)); ys.append(yy); xs.append(xx)
+                if len(ys) > 400: boxes.append((min(xs) / 512, 1 - (max(ys) + 1) / 256, (max(xs) + 1) / 512, 1 - min(ys) / 256))
+    print('leaf boxes', len(boxes))
+    V, F, UV, TW = [], [], [], []
+    rl = random.Random(31)
+    def leaf(px, py, pz, ll, lw, yaw, droop):
+        dx, dz, dy = math.cos(yaw) * math.cos(droop), math.sin(yaw) * math.cos(droop), -math.sin(droop)
+        sx, sz = -math.sin(yaw), math.cos(yaw); b = len(V); bx = boxes[rl.randrange(len(boxes))]
+        V.extend([(px - sx * lw, py, pz - sz * lw), (px + sx * lw, py, pz + sz * lw), (px + dx * ll + sx * lw, py + dy * ll, pz + dz * ll + sz * lw), (px + dx * ll - sx * lw, py + dy * ll, pz + dz * ll - sz * lw)])
+        F.append((b, b + 1, b + 2, b + 3)); UV.extend([(bx[0], bx[1]), (bx[2], bx[1]), (bx[2], bx[3]), (bx[0], bx[3])])   # 葉柄在貼圖下緣、葉尖在上
+    for (ax, ay, az, ln) in ([] if MODELS_ON else WILLOW):   # 有掃描的樹時不再掛自製的柳條
+        if rl.random() < 0.14: continue                      # 有些掛點是空的：一叢一叢，中間看得到天
+        for _ in range(rl.choice((3, 5, 6, 8))):
+            x, y, z = ax + rl.uniform(-0.18, 0.18), ay - rl.uniform(0, 0.15), az + rl.uniform(-0.18, 0.18)
+            L_ = ln * (0.3 + 0.75 * rl.random() ** 0.6); out_a = rl.uniform(0, 6.28); out_k = rl.uniform(0.05, 0.25) * min(L_, 2.0); bend = rl.uniform(-0.1, 0.1)
+            n = max(4, int(L_ / 0.024)); prev = None; ph = rl.uniform(0, 6.28); gp = rl.uniform(0.3, 0.75)
+            for i in range(n + 1):
+                t = i / n; e = 1 - math.exp(-3.5 * t)
+                px, py, pz = x + math.cos(out_a) * out_k * e + bend * t * t, y - L_ * t, z + math.sin(out_a) * out_k * e
+                if prev is not None and i % 3 == 0:   # 細枝（每三節一段）
+                    w = 0.0021 * (1.25 - 0.6 * t)
+                    for wx, wz in ((w, 0.0), (0.0, w)):   # 兩片交叉：從哪一側看都有粗細
+                        b = len(V); V.extend([(prev[0] - wx, prev[1], prev[2] - wz), (prev[0] + wx, prev[1], prev[2] + wz), (px + wx, py, pz + wz), (px - wx, py, pz - wz)]); TW.append(len(F)); F.append((b, b + 1, b + 2, b + 3)); UV.extend([(0.002, 0.002)] * 4)
+                if i % 3 == 0: prev = (px, py, pz)
+                if i == 0 or math.sin(i * 0.31 + ph) > gp: continue      # 枝條上一段有葉、一段稀
+                ll = rl.uniform(0.045, 0.075); leaf(px, py, pz, ll, ll * rl.uniform(0.075, 0.1), rl.uniform(0, 6.28), rl.uniform(0.9, 1.45))
+    for c, r in PLANTS:   # 盆栽：從中心往上往外長的一片片葉子
+        for _ in range(int(70 * max(r, 0.04) / 0.08)):
+            a_, e_ = rl.uniform(0, 6.28), rl.uniform(-1.25, 0.25); q = rl.uniform(0, 0.55) * r
+            ll = rl.uniform(0.05, 0.085) * max(0.7, r / 0.09)
+            leaf(c[0] + math.cos(a_) * q, c[1] - r * 0.5 + rl.uniform(0, r), c[2] + math.sin(a_) * q, ll, ll * rl.uniform(0.16, 0.24), a_ + rl.uniform(-0.6, 0.6), e_)
+    # 水面上的落葉：貼著石岸與船邊聚成幾小群，水路中間零星幾片
+    def afloat(x, z):
+        ll = rl.uniform(0.05, 0.08); leaf(x, 0.006 + rl.uniform(0, 0.003), z, ll, ll * rl.uniform(0.09, 0.14), rl.uniform(0, 6.28), rl.uniform(-0.03, 0.03))
+    for _ in range(26):
+        sd = rl.choice((-1, 1)); zc = rl.uniform(-27, 5.5); xc = sd * (CANAL - rl.uniform(0.05, 0.3))
+        if sd > 0 and NZ0 - 0.6 < zc < NZ1 + 0.6: continue
+        for _k in range(rl.randint(3, 11)): afloat(xc - sd * abs(rl.gauss(0, 0.16)), zc + rl.gauss(0, 0.45))
+    for _ in range(40): afloat(rl.uniform(-CANAL + 0.4, CANAL - 0.4), rl.uniform(-27, 5.5))
+    me = bpy.data.meshes.new('willow'); me.from_pydata([(v[0], -v[2], v[1]) for v in V], [], F); me.update()
+    l = me.uv_layers.new(name='UVMap'); vi = np.zeros(len(me.loops), dtype=np.int32); me.loops.foreach_get('vertex_index', vi); l.data.foreach_set('uv', np.array(UV, dtype=np.float32)[vi].ravel())
+    m = bpy.data.materials.new('leaf'); bs = principled(m); nt = m.node_tree; N = nt.nodes; L = nt.links
+    tc = N.new('ShaderNodeTexImage'); tc.image = tex_img('LeafSet013', 'Color', True); to = N.new('ShaderNodeTexImage'); to.image = tex_img('LeafSet013', 'Opacity')
+    hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = 0.6; hs.inputs['Value'].default_value = 0.3; L.new(tc.outputs[0], hs.inputs['Color'])
+    L.new(hs.outputs[0], bs.inputs['Base Color']); L.new(to.outputs[0], bs.inputs['Alpha']); bs.inputs['Roughness'].default_value = 0.5
+    try: bs.inputs['Transmission Weight'].default_value = 0.0; bs.inputs['Subsurface Weight'].default_value = 0.0
+    except Exception: pass
+    # 葉片透光：背面被燈照到時，正面也亮一點
+    out_ = next(n for n in N if n.type == 'OUTPUT_MATERIAL'); tl = N.new('ShaderNodeBsdfTranslucent'); L.new(hs.outputs[0], tl.inputs['Color'])
+    tp = N.new('ShaderNodeBsdfTransparent'); add = N.new('ShaderNodeMixShader'); add.inputs[0].default_value = 0.22; L.new(bs.outputs[0], add.inputs[1]); L.new(tl.outputs[0], add.inputs[2])
+    mxa = N.new('ShaderNodeMixShader'); L.new(to.outputs[0], mxa.inputs[0]); L.new(tp.outputs[0], mxa.inputs[1]); L.new(add.outputs[0], mxa.inputs[2]); L.new(mxa.outputs[0], out_.inputs['Surface'])
+    me.materials.append(m)
+    tm_ = bpy.data.materials.new('twig'); tb_ = principled(tm_); tb_.inputs['Base Color'].default_value = (0.035, 0.03, 0.022, 1); tb_.inputs['Roughness'].default_value = 0.7; me.materials.append(tm_)
+    mi_ = np.zeros(len(F), dtype=np.int32); mi_[TW] = 1; me.polygons.foreach_set('material_index', mi_)
+    ob = bpy.data.objects.new('willow', me); bpy.context.collection.objects.link(ob); print('willow leaves quads', len(F)); return ob, V, F
+WIL, LEAF_V, LEAF_F = willow_leaves()
+
+# ---------------------------------------------------------------- 3b. 掃描的石牆與模型（Poly Haven，CC0）
+from mathutils import Matrix, Vector, Euler
+import glob as _glob
+MODELS = os.environ.get('MODEL_DIR') or os.path.join(ROOT, 'blender', 'models', 'cache')   # 先跑 blender/models/fetch.py
+def canal_walls():   # 護岸：一整面掃描的日式石牆，網格細到 2 cm、照位移圖真的推出凹凸（不是法線貼圖假裝的）
+    SZ = 2.4; dt = bpy.data.textures.new('walldisp', 'IMAGE'); dt.image = tex_img('japanese_stone_wall', 'Displacement'); dt.extension = 'REPEAT'
+    for k, (s_, za, zb) in enumerate(SPANS):
+        res = 0.02 if za > -18 else 0.04; yb, yt = -0.45, Y0 - 0.005
+        nu = max(2, int((za - zb) / res)); nv = max(2, int((yt - yb) / res)); off = RP.random() * 5
+        U, Vv = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
+        z = za - U * (za - zb); y = yb + Vv * (yt - yb); x = np.full_like(z, s_ * (CANAL - 0.012))
+        co = np.stack([x, -z, y], -1).reshape(-1, 3).astype(np.float32)
+        idx = (np.arange(nv)[:, None] * (nu + 1) + np.arange(nu)[None, :]).ravel()
+        quads = np.stack([idx, idx + 1, idx + nu + 2, idx + nu + 1], 1).astype(np.int32)
+        if s_ > 0: quads = quads[:, ::-1].copy()   # 法線朝運河
+        me = bpy.data.meshes.new('cwall%d' % k); me.vertices.add(len(co)); me.vertices.foreach_set('co', co.ravel())
+        me.loops.add(quads.size); me.loops.foreach_set('vertex_index', quads.ravel()); me.polygons.add(len(quads))
+        me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
+        me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool)); me.update(calc_edges=True)
+        lv = quads.ravel(); det = np.stack([(U * (za - zb) + off).ravel(), (y - yb + 0.37).ravel()], -1).astype(np.float32)
+        l0 = me.uv_layers.new(name='UVMap'); l0.data.foreach_set('uv', np.full(len(lv) * 2, 1.0 / EA, dtype=np.float32))
+        l1 = me.uv_layers.new(name='det'); l1.data.foreach_set('uv', det[lv].ravel())
+        l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
+        ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
+        me.materials.append(mats['stone_canal']); ob = bpy.data.objects.new('cwall%d' % k, me); bpy.context.collection.objects.link(ob)
+        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.strength = float(os.environ.get('WALLD', 0.055)); md.mid_level = 0.5
+        b = len(LEAF_V); xw = s_ * (CANAL - 0.012); LEAF_V.extend([(xw, yb, za), (xw, yb, zb), (xw, yt, zb), (xw, yt, za)]); LEAF_F.append((b, b + 1, b + 2, b + 3))
+    print('canal walls', len(SPANS))
+_MC, _BASE, EXTRA = {}, {}, []
+def load_model(name):   # 匯入一次，之後每次擺放都是同一份網格的分身（不佔額外記憶體）
+    if name not in _MC:
+        before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=_glob.glob(os.path.join(MODELS, name, '*.gltf'))[0])
+        new = [o for o in bpy.data.objects if o not in before]; bpy.context.view_layer.update(); parts = {}
+        for o in new:
+            if o.type == 'MESH': o.data.transform(o.matrix_world); parts[o.name] = o.data
+        for o in new: bpy.data.objects.remove(o, do_unlink=True)
+        _MC[name] = parts
+    return _MC[name]
+def put(name, pos, yaw=0.0, scale=1.0, parts=None, origin='bbox', tilt=(0.0, 0.0), solid=False):
+    """把模型放到世界座標 pos（y 朝上）。parts：只用其中幾件（植物、石頭那種一組多株的資產）。origin='bbox' 以外框底面中心為準，'model' 用模型自己的原點"""
+    M_ = load_model(name); names = list(parts) if parts else sorted(M_); key = (name, tuple(names), origin)
+    if key not in _BASE:
+        if origin == 'model': _BASE[key] = (0.0, 0.0, 0.0)
+        else:
+            lo = np.full(3, 1e9); hi = np.full(3, -1e9)
+            for n_ in names:
+                a_ = np.empty(len(M_[n_].vertices) * 3, dtype=np.float32); M_[n_].vertices.foreach_get('co', a_); a_ = a_.reshape(-1, 3); lo = np.minimum(lo, a_.min(0)); hi = np.maximum(hi, a_.max(0))
+            _BASE[key] = (float(lo[0] + hi[0]) / 2, float(lo[1] + hi[1]) / 2, float(lo[2]))
+    bx_, by_, bz_ = _BASE[key]
+    M = Matrix.Translation((pos[0], -pos[2], pos[1])) @ Euler((tilt[0], tilt[1], yaw)).to_matrix().to_4x4() @ Matrix.Scale(scale, 4) @ Matrix.Translation((-bx_, -by_, -bz_))
+    out = []
+    for n_ in names:
+        ob = bpy.data.objects.new(n_, M_[n_]); ob.matrix_world = M; bpy.context.collection.objects.link(ob); out.append(ob)
+        if solid: EXTRA.append((ob, scale))
+    return out
+if MODELS_ON:
+    canal_walls()
+    exec(compile(open(os.path.join(ROOT, 'blender', 'dress.py'), encoding='utf-8').read(), 'dress.py', 'exec'))
+
+# ---------------------------------------------------------------- 4. 場景：水面、霧、天光
+for s in (-1, 1):
+    helper_box('block%d' % s, (s * (FX + 6.45), 2.5, -30), (10, 7.5, 90), (0.02, 0.02, 0.02, 1))
+    if s < 0: helper_box('bank%d' % s, (s * (CANAL + 5.02), Y0 / 2 - 0.06, -30), (10, Y0, 90), (0.1, 0.1, 0.1, 1))
+    else:   # 右岸有下水石階的凹口：遮擋塊要讓開
+        helper_box('bankA', (CANAL + 5.02, Y0 / 2 - 0.06, (NZ0 - 75) / 2), (10, Y0, NZ0 + 75 - 0.04), (0.1, 0.1, 0.1, 1))
+        helper_box('bankB', (CANAL + 5.02, Y0 / 2 - 0.06, (NZ1 + 15) / 2), (10, Y0, 15 - NZ1 - 0.04), (0.1, 0.1, 0.1, 1))
+        helper_box('bankC', (NX + 5.02, Y0 / 2 - 0.06, (NZ0 + NZ1) / 2), (10, Y0, NZ1 - NZ0 + 0.2), (0.1, 0.1, 0.1, 1))
+helper_box('bed', (0, -0.6, -30), (CANAL * 2 + 2, 0.1, 96), (0.01, 0.012, 0.012, 1))
+# 運河盡頭：霧裡一排高低不一的屋頂剪影把視線收住（沒有它，拱洞裡看出去是一片發白的天）
+_rs = random.Random(77); _x = -15.0
+while _x < 15.0:
+    _w = _rs.uniform(3.2, 6.0); _h = _rs.uniform(3.6, 4.8);   # 不高過石橋的欄杆：只在拱洞裡看得到
+    _z = -72.0 - _rs.uniform(0, 5.0); _d = 7.0
+    helper_box('far%d' % int(_x * 10), (_x + _w / 2, _h / 2 - 0.3, _z), (_w + 0.5, _h + 0.6, _d), (0.02, 0.02, 0.022, 1))
+    # 屋頂：屋脊順著街走的切妻（從運河看過去是一道平的屋脊線，不是尖錐）
+    _e = _h + 0.3; _rh = _rs.uniform(0.9, 1.3); _xa, _xb, _ya, _yb = _x - 0.5, _x + _w + 0.5, -_z - _d / 2 - 0.5, -_z + _d / 2 + 0.5
+    _m = bpy.data.meshes.new('roof'); _m.from_pydata([(_xa, _ya, _e), (_xb, _ya, _e), (_xb, _yb, _e), (_xa, _yb, _e), (_xa, -_z, _e + _rh), (_xb, -_z, _e + _rh)], [], [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4), (3, 2, 1, 0)]); _m.update()
+    _m.materials.append(bpy.data.materials['far%d' % int(_x * 10)]); bpy.context.collection.objects.link(bpy.data.objects.new('roof', _m))
+    _x += _w
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0.42, 30, 0.0)); wat = bpy.context.active_object; wat.name = 'water'; wat.scale = (CANAL * 2 + 0.86, 96, 1)   # 靜止的鏡面水：漣漪由網頁端即時扭曲
+wm_ = bpy.data.materials.new('water'); wb = principled(wm_); wb.inputs['Base Color'].default_value = (0.012, 0.016, 0.014, 1); wb.inputs['Roughness'].default_value = float(os.environ.get('WROUGH', 0.06))
+try: wb.inputs['IOR'].default_value = 1.33; wb.inputs['Specular IOR Level'].default_value = 0.5
+except Exception: pass
+WN = wm_.node_tree.nodes; WL = wm_.node_tree.links; wg = WN.new('ShaderNodeNewGeometry'); wmp = WN.new('ShaderNodeMapping'); wmp.inputs['Scale'].default_value = (1.0, 0.55, 1.0); WL.new(wg.outputs['Position'], wmp.inputs[0])
+wn1 = WN.new('ShaderNodeTexNoise'); wn1.inputs['Scale'].default_value = 5.0; wn1.inputs['Detail'].default_value = 3.0; wn1.inputs['Roughness'].default_value = 0.55; WL.new(wmp.outputs[0], wn1.inputs['Vector'])
+# 兩層：慢的大起伏＋細碎的小波；小波只佔一小部分（太多會把倒影打成一格一格的鏡片）
+wmp2 = WN.new('ShaderNodeMapping'); wmp2.inputs['Scale'].default_value = (1.0, 0.4, 1.0); WL.new(wg.outputs['Position'], wmp2.inputs[0])
+wn0 = WN.new('ShaderNodeTexNoise'); wn0.inputs['Scale'].default_value = 1.6; wn0.inputs['Detail'].default_value = 2.0; WL.new(wmp2.outputs[0], wn0.inputs['Vector'])
+wn2 = WN.new('ShaderNodeTexNoise'); wn2.inputs['Scale'].default_value = 19.0; wn2.inputs['Detail'].default_value = 2.0; WL.new(wmp.outputs[0], wn2.inputs['Vector'])
+wa1 = WN.new('ShaderNodeMath'); wa1.operation = 'MULTIPLY_ADD'; wa1.inputs[1].default_value = 2.2; WL.new(wn0.outputs[0], wa1.inputs[0]); WL.new(wn1.outputs[0], wa1.inputs[2])
+wa2 = WN.new('ShaderNodeMath'); wa2.operation = 'MULTIPLY_ADD'; wa2.inputs[1].default_value = 0.16; WL.new(wn2.outputs[0], wa2.inputs[0]); WL.new(wa1.outputs[0], wa2.inputs[2])
+wbp = WN.new('ShaderNodeBump'); wbp.inputs['Strength'].default_value = float(os.environ.get('WAVE', 0.09)); wbp.inputs['Distance'].default_value = 0.02; WL.new(wa2.outputs[0], wbp.inputs['Height']); WL.new(wbp.outputs[0], wb.inputs['Normal'])
+wat.data.materials.append(wm_)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 31, 5.0)); fog = bpy.context.active_object; fog.name = 'fog'; fog.scale = (CANAL * 2 + 12, 100, 10)
+fm = bpy.data.materials.new('fog'); fm.use_nodes = True; FN = fm.node_tree.nodes; FL = fm.node_tree.links
+for n in list(FN):
+    if n.type != 'OUTPUT_MATERIAL': FN.remove(n)
+fo = next(n for n in FN if n.type == 'OUTPUT_MATERIAL'); vs = FN.new('ShaderNodeVolumePrincipled'); vs.inputs['Color'].default_value = (0.82, 0.86, 1.0, 1); vs.inputs['Anisotropy'].default_value = 0.55
+geo = FN.new('ShaderNodeNewGeometry'); sp = FN.new('ShaderNodeSeparateXYZ'); FL.new(geo.outputs['Position'], sp.inputs[0])
+def fexp(k):
+    a_ = FN.new('ShaderNodeMath'); a_.operation = 'MULTIPLY'; a_.inputs[1].default_value = -k; FL.new(sp.outputs['Z'], a_.inputs[0])
+    b_ = FN.new('ShaderNodeMath'); b_.operation = 'EXPONENT'; FL.new(a_.outputs[0], b_.inputs[0]); return b_.outputs[0]
+def fnoise(scale, lo, hi):
+    n_ = FN.new('ShaderNodeTexNoise'); n_.inputs['Scale'].default_value = scale; n_.inputs['Detail'].default_value = 3.0; FL.new(geo.outputs['Position'], n_.inputs['Vector'])
+    r_ = FN.new('ShaderNodeMapRange'); r_.inputs['From Min'].default_value = 0.3; r_.inputs['From Max'].default_value = 0.7; r_.inputs['To Min'].default_value = lo; r_.inputs['To Max'].default_value = hi; FL.new(n_.outputs[0], r_.inputs['Value']); return r_.outputs[0]
+def fmul(a_sock, b_sock, k):
+    m_ = FN.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; FL.new(a_sock, m_.inputs[0]); FL.new(b_sock, m_.inputs[1])
+    s_ = FN.new('ShaderNodeMath'); s_.operation = 'MULTIPLY'; s_.inputs[1].default_value = k; FL.new(m_.outputs[0], s_.inputs[0]); return s_.outputs[0]
+# 貼著水面半公尺是濃的、一團一團；往上是薄薄一層到處都有的霧（提燈在裡面才有光暈、遠處才退得掉）
+lo_ = fmul(fexp(1 / 0.45), fnoise(0.35, 0.15, 1.9), FOGD * float(os.environ.get('FOGLOW', 5.0)))
+hi_ = fmul(fexp(1 / 4.0), fnoise(0.12, 0.6, 1.4), FOGD * 1.1)
+dd = FN.new('ShaderNodeMath'); dd.operation = 'ADD'; FL.new(lo_, dd.inputs[0]); FL.new(hi_, dd.inputs[1])
+dd2 = FN.new('ShaderNodeMath'); dd2.operation = 'ADD'; dd2.inputs[1].default_value = FOGD * 0.15; FL.new(dd.outputs[0], dd2.inputs[0]); dd = dd2
+FL.new(dd.outputs[0], vs.inputs['Density']); FL.new(vs.outputs[0], fo.inputs['Volume']); fog.data.materials.append(fm)
+
+sc = bpy.context.scene
+w = bpy.data.worlds.new('dawn'); sc.world = w; w.use_nodes = True
+bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); NW = w.node_tree.nodes; LW = w.node_tree.links
+# 天空：一張陰天的實拍全景（ambientCG，CC0）當雲的形狀，調成破曉前的藍；運河遠端低處留一塊暖的曙光
+tcw = NW.new('ShaderNodeTexCoord'); spw = NW.new('ShaderNodeSeparateXYZ'); LW.new(tcw.outputs['Generated'], spw.inputs[0])
+mpw = NW.new('ShaderNodeMapping'); mpw.inputs['Rotation'].default_value = (0, 0, math.radians(float(os.environ.get('SKYROT', 180)))); LW.new(tcw.outputs['Generated'], mpw.inputs[0])
+env = NW.new('ShaderNodeTexEnvironment'); env.image = bpy.data.images.load(os.environ.get('HDRI', os.path.join(os.path.dirname(TEX), 'hdri', 'Day027.exr'))); LW.new(mpw.outputs[0], env.inputs[0])
+mry = NW.new('ShaderNodeMapRange'); mry.inputs['From Min'].default_value = -0.2; mry.inputs['From Max'].default_value = 1.0; LW.new(spw.outputs['Y'], mry.inputs['Value'])
+pwy = NW.new('ShaderNodeMath'); pwy.operation = 'POWER'; pwy.inputs[1].default_value = 2.5; LW.new(mry.outputs[0], pwy.inputs[0])
+mrz = NW.new('ShaderNodeMapRange'); mrz.inputs['From Min'].default_value = 0.0; mrz.inputs['From Max'].default_value = 0.6; mrz.inputs['To Min'].default_value = 1.0; mrz.inputs['To Max'].default_value = 0.0; LW.new(spw.outputs['Z'], mrz.inputs['Value'])
+gk = NW.new('ShaderNodeMath'); gk.operation = 'MULTIPLY'; LW.new(pwy.outputs[0], gk.inputs[0]); LW.new(mrz.outputs[0], gk.inputs[1])
+tnt = NW.new('ShaderNodeMix'); tnt.data_type = 'RGBA'; tnt.inputs[6].default_value = (0.13, 0.19, 0.4, 1); tnt.inputs[7].default_value = (0.62, 0.46, 0.4, 1); LW.new(gk.outputs[0], tnt.inputs[0])
+skm = NW.new('ShaderNodeMix'); skm.data_type = 'RGBA'; skm.blend_type = 'MULTIPLY'; skm.inputs[0].default_value = 1.0; LW.new(env.outputs[0], skm.inputs[6]); LW.new(tnt.outputs[2], skm.inputs[7])
+# 貼近地平線的一圈壓暗：水路盡頭看出去是遠處還沒亮的屋舍與霧，不是一片發白的天
+hzr = NW.new('ShaderNodeMapRange'); hzr.inputs['From Min'].default_value = 0.0; hzr.inputs['From Max'].default_value = 0.16; hzr.inputs['To Min'].default_value = float(os.environ.get('HORIZON', 0.3)); hzr.inputs['To Max'].default_value = 1.0; LW.new(spw.outputs['Z'], hzr.inputs['Value'])
+hzm = NW.new('ShaderNodeMix'); hzm.data_type = 'RGBA'; hzm.blend_type = 'MULTIPLY'; hzm.inputs[0].default_value = 1.0; LW.new(skm.outputs[2], hzm.inputs[6]); LW.new(hzr.outputs[0], hzm.inputs[7])
+LW.new(hzm.outputs[2], bg.inputs['Color']); bg.inputs['Strength'].default_value = float(os.environ.get('SKY', 0.4))
+sun = bpy.data.lights.new('dawn', 'SUN'); sun.energy = float(os.environ.get('SUN', 0.22)); sun.color = (0.72, 0.8, 1.0); sun.angle = math.radians(40)
+so = bpy.data.objects.new('dawn', sun); sc.collection.objects.link(so); so.rotation_euler = (math.radians(-74), 0, math.radians(8))
+
+# ---------------------------------------------------------------- 5. 站點、鏡頭、算圖
+lerp = lambda a, b, t: a + (b - a) * t
+smooth_ = lambda t: t * t * (3 - 2 * t)
+def pose(a_, b, c_, p=PORT):   # 與網頁端 computePose 同一組公式
+    a, c = smooth_(a_), smooth_(c_)
+    x0, y0, z0 = lerp(-0.95, 0.15, p), lerp(1.12, 1.35, p), lerp(5.3, 5.2, p)
+    z = z0 - (z0 - 1.2) * a - 9.5 * b - (4.5 + 5.5 * p) * c
+    cx = lerp(lerp(x0, -1.35, a), -0.55, c)
+    pos = (cx, lerp(y0, 1.05, a) + 0.2 * c, z)
+    tgt = (lerp(lerp(0.75, 1.05, p), cx + 0.85 - 0.35 * c, a), lerp(lerp(1.0, 1.05, p), 1.15 + 0.04 * p, a) + 0.3 * c * (1 - 0.9 * p), z - lerp(11, 14, a))
+    fov = lerp(lerp(35, 51, p), lerp(40, 46, p), a)
+    focus = lerp(lerp(9.0, 8.4, p), lerp(8.0, 12.0, smooth_(min(1, b * 2.2))) + 2.0 * c, a)
+    return dict(pos=pos, tgt=tgt, fov=fov, focus=focus, a=a_, b=b, c=c_, pa=smooth_(min(1, max(0, a_ * 1.3 - 0.15))))
+def view(pos, tgt, fov, focus): return dict(pos=tuple(pos), tgt=tuple(tgt), fov=fov, focus=focus, a=0, b=0, c=0, pa=0)
+STN = dict(hero=pose(0, 0, 0), a1=pose(0.55, 0, 0))
+for i_, b_ in enumerate((0, 0.12, 0.29, 0.45, 0.62, 0.81, 1.0)): STN['b%d' % i_] = pose(1, b_, 0)
+for i_, c_ in enumerate((0.3, 0.5, 0.7, 1.0) if PORT else (0.5, 1.0)): STN['c%d' % (i_ + 1)] = pose(1, 1, c_)
+STN['prow'] = pose(1, 0.45, 0)   # 鏡頭自己的船頭：單獨一張去背圖，網頁端貼在畫面下緣
+if not PORT: STN.update(boat=view((-0.6, 1.15, 3.6), (1.0, 0.9, -3.2), 22, 7), left=view((-0.6, 1.15, 4.5), (-3.2, 1.5, -3), 28, 7), right=view((-0.9, 1.15, 5.0), (3.6, 2.4, -1), 28, 7.5), water=view((-0.9, 1.12, 5.3), (0.2, -0.3, -0.5), 28, 6))
+OV = float(os.environ.get('OVERSCAN', 1.08))   # 底圖比畫面多算一圈：船身微晃、寬螢幕裁切時不露邊
+# 每一站另存「每個方向看到多遠」：網頁端把底圖攤成有深度的面，站與站之間才有視差；水面存的是倒影裡那個東西的距離，倒影才會跟著岸上的東西走
+from mathutils.bvhtree import BVHTree
+def build_bvh():
+    V, F = [], []
+    for p in P:
+        if p['obj'] == 'prow': continue
+        b = len(V); nu, nv = p['nu'], p['nv']; V += [(float(q[0]), float(q[1]), float(q[2])) for q in p['pts']]
+        for j in range(nv):
+            for i in range(nu): a = b + j * (nu + 1) + i; F.append((a, a + 1, a + nu + 2, a + nu + 1))
+    b = len(V); V += [(float(q[0]), float(q[1]), float(q[2])) for q in LEAF_V]; F += [tuple(b + i for i in f) for f in LEAF_F]
+    return BVHTree.FromPolygons(V, F)
+BVH = build_bvh(); FAR = 260.0
+# 匯入的大件（樹）也要進距離圖與水面遮罩：各自一棵 BVH，射線換到它的座標裡去打
+bpy.context.view_layer.update(); _dg = bpy.context.evaluated_depsgraph_get(); _XB = {}; XTRA = []
+for ob_, sc_ in EXTRA:
+    if ob_.data.name not in _XB: _XB[ob_.data.name] = BVHTree.FromObject(ob_, _dg)
+    Mi_ = ob_.matrix_world.inverted(); XTRA.append((_XB[ob_.data.name], Mi_, Mi_.to_3x3(), sc_))
+def xcast(o, d, lim):
+    best = lim; ob_ = Vector((o[0], -o[2], o[1])); db_ = Vector((d[0], -d[2], d[1]))
+    for B_, Mi_, R3_, sc_ in XTRA:
+        ld = R3_ @ db_; ld.normalize(); h_ = B_.ray_cast(Mi_ @ ob_, ld, best / sc_)
+        if h_[3] is not None and h_[3] * sc_ < best: best = h_[3] * sc_
+    return best
+def is_water(x, z): return (-CANAL - 0.02 < x < CANAL + 0.02) or (CANAL <= x < NX + 0.02 and NZ0 - 0.02 < z < NZ1 + 0.02)
+def aux(s, name):
+    from PIL import Image
+    px, py, pz = s['pos']; fx, fy, fz = s['tgt'][0] - px, s['tgt'][1] - py, s['tgt'][2] - pz; n = math.sqrt(fx * fx + fy * fy + fz * fz); fx, fy, fz = fx / n, fy / n, fz / n
+    rx, ry, rz = -fz, 0.0, fx; n = math.hypot(rx, rz); rx, rz = rx / n, rz / n          # right = f × up
+    ux, uy, uz = ry * fz - rz * fy, rz * fx - rx * fz, rx * fy - ry * fx                  # up = r × f
+    th = math.tan(math.radians(s['fov']) / 2) * OV; tw = th * RW / RH
+    def cast(nx, ny, refl):
+        D = np.full((ny, nx), FAR, dtype=np.float32); Wm = np.zeros((ny, nx), dtype=np.uint8); rc = BVH.ray_cast; o = (px, py, pz)
+        for j in range(ny):
+            b = (1 - 2 * j / (ny - 1)) * th
+            for i in range(nx):
+                a = (2 * i / (nx - 1) - 1) * tw
+                dx, dy, dz = fx + rx * a + ux * b, fy + ry * a + uy * b, fz + rz * a + uz * b; n = math.sqrt(dx * dx + dy * dy + dz * dz); dx, dy, dz = dx / n, dy / n, dz / n
+                h = rc(o, (dx, dy, dz)); ds = h[3] if h[3] is not None else FAR
+                if refl and XTRA: ds = xcast(o, (dx, dy, dz), ds)
+                if dy < -1e-4:
+                    t = -py / dy
+                    if t < ds and is_water(px + dx * t, pz + dz * t) and (refl or not XTRA or xcast(o, (dx, dy, dz), t) >= t):
+                        Wm[j, i] = 255
+                        if refl:
+                            o2 = (px + dx * t, 0.002, pz + dz * t); h2 = rc(o2, (dx, -dy, dz)); d2 = h2[3] if h2[3] is not None else FAR
+                            if XTRA: d2 = xcast(o2, (dx, -dy, dz), d2)
+                            ds = t + d2
+                        else: ds = t
+                D[j, i] = min(ds, FAR)
+        return D, Wm
+    t_ = time.time(); GW = 240 if RW >= RH else 120; GH = max(2, round(GW * RH / RW))
+    D, Wg = cast(GW + 1, GH + 1, True); q = np.clip(0.3 / D, 0, 1) * 65535.0 + 0.5; q = q.astype(np.uint16)
+    Image.fromarray(np.dstack([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), Wg])).save(os.path.join(POUT, '%s-%s-d.png' % (DEVICE, name)), optimize=True)
+    _, Wm = cast(RW, RH, False); Image.fromarray(Wm).save(os.path.join(POUT, '%s-%s-m.png' % (DEVICE, name)), optimize=True)
+    print('aux', name, GW, GH, round(time.time() - t_, 1), 's'); return GW, GH, th
+cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co); sc.camera = co
+cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 24.0; cam.clip_start = 0.1; cam.clip_end = 400
+cam.dof.use_dof = True; cam.dof.aperture_fstop = float(os.environ.get('FSTOP', 2.8))
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = RSPP; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.02
+sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 4; sc.cycles.transparent_max_bounces = 16; sc.cycles.volume_bounces = 1
+sc.cycles.sample_clamp_indirect = 6.0
+for k_, v_ in (('volume_step_rate', 2.0), ('volume_max_steps', 256)):
+    try: setattr(sc.cycles, k_, v_)
+    except Exception: pass
+sc.render.threads_mode = 'AUTO'
+try: sc.cycles.use_light_tree = True
+except Exception: pass
+sc.render.resolution_x = RW; sc.render.resolution_y = RH; sc.render.resolution_percentage = 100
+sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '32'; sc.render.film_transparent = False
+from mathutils import Vector
+def film(x):   # 與網頁端相同的底片曲線
+    x = np.maximum(x - 0.005, 0) * 0.88
+    return np.clip((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0, 1) ** (1 / 2.2)
+def blur(a, r):   # 可分離的高斯模糊（泛光用）
+    k = np.exp(-np.arange(-3 * r, 3 * r + 1) ** 2 / (2.0 * r * r)).astype(np.float32); k /= k.sum()
+    for ax in (0, 1): a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, 3 * r, mode='edge'), k, mode='valid'), ax, a)
+    return a
+meta = {}
+mpath = os.path.join(POUT, 'plates-%s.json' % DEVICE)
+if os.path.exists(mpath): meta = json.load(open(mpath))
+EXPO = float(os.environ.get('EXPOSURE', 0)) or meta.get('exposure', 0)
+for name in WANT:
+    s = STN[name]; t0_ = time.time()
+    co.location = (s['pos'][0], -s['pos'][2], s['pos'][1])
+    d = Vector((s['tgt'][0] - s['pos'][0], -(s['tgt'][2] - s['pos'][2]), s['tgt'][1] - s['pos'][1])); co.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+    cam.lens = 12.0 / (math.tan(math.radians(s['fov']) / 2) * OV); cam.dof.focus_distance = s['focus']; PROW = name == 'prow'
+    pr = OB['prow']; yaw = -math.atan2(s['tgt'][0] - s['pos'][0], s['pos'][2] - s['tgt'][2]) * 0.7
+    if PROW: pr.location = (s['pos'][0] + lerp(0.5, 0.2, PORT), -(s['pos'][2] - 0.7), -0.42 - 0.14 * PORT - (1 - s['pa']) * 1.6); pr.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
+    else: pr.location = (0, -40, -30)
+    for o_ in bpy.data.objects:
+        if o_.type == 'MESH' and o_ is not pr: o_.visible_camera = not PROW   # 船頭那張：其餘的東西照樣打光、但不入鏡
+    sc.render.film_transparent = PROW; sc.render.image_settings.color_mode = 'RGBA'
+    exr = os.path.join(POUT, '_%s-%s.exr' % (DEVICE, name)); sc.render.filepath = exr
+    bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(exr); a = np.empty(RW * RH * 4, dtype=np.float32); im.pixels.foreach_get(a); a = a.reshape(RH, RW, 4)[::-1].copy(); bpy.data.images.remove(im); al = a[:, :, 3].copy(); a = a[:, :, :3]
+    if PROW: a = np.where(al[..., None] > 0.004, a / np.maximum(al, 0.004)[..., None], 0.0).astype(np.float32)
+    lum = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    if not EXPO: EXPO = float(os.environ.get('AUTO', 0.05)) / max(float(np.percentile(lum, 55)), 1e-6); print('auto exposure', EXPO)
+    x = a * EXPO
+    br = np.maximum(x - 0.5, 0) * np.clip((x - 0.5) / 0.5, 0, 1); sm = br.reshape(RH // 4, 4, RW // 4, 4, 3).mean((1, 3))   # 亮的燈與窗在霧裡暈開
+    glow = 0.45 * blur(sm, 3) + 0.35 * blur(sm, 10) + 0.2 * blur(sm, 28)
+    from PIL import Image as _I
+    gl = np.dstack([np.asarray(_I.fromarray(np.ascontiguousarray(glow[:, :, k_]).astype(np.float32), 'F').resize((RW, RH), _I.BILINEAR)) for k_ in range(3)])
+    x = x + gl * float(os.environ.get('BLOOM', 0.5))
+    c = film(x); l = c @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    c = l[..., None] * 0.08 + c * 0.92
+    tt = np.clip((l - 0.06) / 0.54, 0, 1); tt = tt * tt * (3 - 2 * tt)
+    c = c * (np.array([0.88, 0.96, 1.1]) * (1 - tt[..., None]) + np.array([1.04, 1.0, 0.94]) * tt[..., None])
+    from PIL import Image
+    c8 = (np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)
+    if PROW:   # 去背、裁到船頭的範圍
+        ys, xs = np.where(al > 0.004); x0_, x1_, y0_, y1_ = max(xs.min() - 4, 0), min(xs.max() + 5, RW), max(ys.min() - 4, 0), RH
+        Image.fromarray(np.dstack([c8, (np.clip(al, 0, 1) * 255 + 0.5).astype(np.uint8)])[y0_:y1_, x0_:x1_]).save(os.path.join(POUT, '%s-prow.png' % DEVICE), optimize=True)
+        meta['prow'] = dict(box=[round(x0_ / RW, 5), round(y0_ / RH, 5), round(x1_ / RW, 5), round(y1_ / RH, 5)], tan=round(math.tan(math.radians(s['fov']) / 2) * OV, 5), aspect=round(RW / RH, 5))
+    else:
+        Image.fromarray(c8).save(os.path.join(POUT, '%s-%s.jpg' % (DEVICE, name)), quality=int(os.environ.get('JPGQ', 86)), subsampling=0)
+        gw_, gh_, th_ = aux(s, name)
+        meta.setdefault('stations', {})[name] = dict(pos=[round(v, 4) for v in s['pos']], tgt=[round(v, 4) for v in s['tgt']], fov=round(s['fov'], 3), focus=round(s['focus'], 2), tan=round(th_, 5), aspect=round(RW / RH, 5), grid=[gw_, gh_], path=name[0] in 'habc' and name not in ('boat',), w=RW, h=RH)
+    meta['exposure'] = EXPO; meta['boat'] = dict(bow=[round(float(v), 3) for v in bw((0, 0, -BL / 2 * 0.8))], stern=[round(float(v), 3) for v in bw((0, 0, BL / 2 * 0.8))])
+    json.dump(meta, open(mpath, 'w'), separators=(',', ':'))
+    print('rendered', name, RW, RH, RSPP, 'spp', round(time.time() - t0_, 1), 's', 'median', float(np.median(lum)), 'p99', float(np.percentile(lum, 99)))
+print('plates done', round(time.time() - T0, 1), 's')
