@@ -1,7 +1,7 @@
 # FACTS — measured numbers and what was not tested (written by the author)
 
 ## Payload (bytes on disk, uncompressed transfer)
-- Page code: 164 KB (HTML + CSS + two JS modules); three.js r187 single file: 731 KB; fonts (Latin subsets): 70 KB.
+- Page code: 165 KB (HTML + CSS + two JS modules); three.js r187 single file: 731 KB; fonts (Latin subsets): 70 KB.
 - Desktop set: 11 stations at 1728×1080. First paint needs one station: 261 KB (plate + distance map + water mask). Its four light layers: 510 KB, fetched after first paint. All stations: plates 3.0 MB, light layers 5.8 MB; light layers are only fetched for the two stations in view plus the next one.
 - Phone (portrait) set: 13 stations at 864×1872. First paint needs one station: 204 KB (plate + distance map + water mask). Its four light layers: 408 KB, fetched after first paint. All stations: plates 2.5 MB, light layers 5.2 MB; light layers are only fetched for the two stations in view plus the next one.
 
@@ -11,11 +11,12 @@
 - Relight pass: one full-screen pass per visible station at plate resolution, only on frames where the light weights changed.
 - Pixel-ratio governor: drops the canvas pixel ratio by 0.25 (floor 0.75) after two consecutive 45-frame windows averaging over 24 ms. Never raises it.
 
-## Real GPU (one machine) — measured on THIS build
-- Windows desktop, Chrome, NVIDIA GeForce RTX 3070 (from WEBGL_debug_renderer_info). Browser viewport 1538×784 CSS px, canvas 2545×1260 (pixel ratio about 1.65). All real-gpu-* files were captured from that browser on this build; they are screenshots relayed through a browser-automation tool, so they are JPEG/PNG at reduced size, not lossless full-resolution frames.
-- Normal: 60 fps, 16.7 ms per frame, 1 draw call, 72k triangles, relighting on (real-gpu-1-hud-normal-60fps.png).
-- Stress x2 (canvas doubled per side, 5090×2520 = 12.8 megapixels, four times the pixels): still 60 fps, 16.7 ms, read twice ten seconds apart; the governor did not step down because it had no reason to (real-gpu-2-hud-stress-x2-5090x2520-60fps.png). So on this card the frame fits the 60 Hz budget with at least 4x pixel headroom. The display's refresh rate is not known beyond that the counter sits at 60.
-- Exercised by hand on this build on that machine: raw|final split (real-gpu-3), depth view (real-gpu-4), night end with fireflies and their streaked reflections (real-gpu-5, zoom in real-gpu-6), sunrise end (real-gpu-7), rain with impact rings (real-gpu-8), scrolling the journey (real-gpu-9 was grabbed while the page was scrolling, mid cross-fade, with rain fading out; real-gpu-10 at rest further along).
+## Real GPU (one machine) — measured on this build and the one before it
+- Windows desktop, Chrome, NVIDIA GeForce RTX 3070 (from WEBGL_debug_renderer_info). Browser viewport 1538×784 CSS px, canvas 2545×1260 (pixel ratio about 1.65). The real-gpu-* files were captured from that browser; they are screenshots relayed through a browser-automation tool, so they are JPEG/PNG at reduced size, not lossless full-resolution frames.
+- This build, normal: 58 fps, 17.4 ms per frame, 1 draw call, 72k triangles, relighting on (real-gpu-1-hud-normal.png).
+- This build, stress x2 (canvas doubled per side, 5090×2520 = 12.8 megapixels, four times the pixels): 57 fps, 17.4 ms (real-gpu-2-hud-stress-x2-5090x2520.png). The governor did not step down. An hour earlier, on the previous build, the same two readings were both 60 fps / 16.7 ms. So the frame rate does not move when the pixel count is quadrupled: on this card the scene is display-bound, not GPU-bound, with at least 4x pixel headroom. Why the counter sits at 57-58 in one session and 60 in another is not known (display refresh and compositor timing were not inspected); there is no GPU-timer measurement of the actual frame cost.
+- real-gpu-9 and real-gpu-10 (scrolling the journey) are from this build: 9 was grabbed while the page was still scrolling, 10 at rest further along.
+- real-gpu-3 to real-gpu-8 are from the previous build, one hour earlier on the same machine: raw|final split (3), depth view (4), night end with fireflies and their streaked reflections (5, zoom in 6), sunrise end (7), rain with impact rings (8). The code for those views changed only in small ways since (rain rings stronger, sunrise end regraded, mist recipe).
 - There is no screen recording: the capture tool returns stills only.
 
 ## Not tested — treat as unproven
