@@ -20,6 +20,7 @@ def _drop(p):
     if c[2] < -69.0: return True                                   # 運河盡頭那道擋牆：拿掉，水路消失在霧裡
     if p['mat'] == 'stone_block' and p['w'] <= 0.16 and p['h'] <= 0.16 and 0.68 < c[1] < 0.8 and CANAL - 0.2 < abs(c[0]) < CANAL + 0.02: return True   # 牆面上看不出是什麼的排水口石塊
     if p['mat'] == 'bark' and p['nu'] == 8 and p['nv'] == 5: return True   # 樹幹上的瘤：近看像黏上去的球
+    if p['mat'] == 'stone_front': return True                      # 橋的拱肩改用掃描石牆真的推出凹凸（見 bridge_faces）
     if p['mat'] == 'plant': PLANTS.append((c, float((a.max(0) - a.min(0)).max()) / 2)); return True   # 盆栽的葉團改成一片片葉子（見 foliage）
     return False
 # 護岸改用整面掃描的石牆（真的位移），原本一塊塊拼的石頭拿掉；樹換成掃描的整棵樹，自製的樹幹也拿掉
@@ -304,7 +305,7 @@ def make_pbr():
                     e1 = N.new('ShaderNodeMapRange'); e1.inputs['From Min'].default_value = 0.2; e1.inputs['From Max'].default_value = 0.27; L.new(me_.outputs[0], e1.inputs['Value'])
                     e2 = N.new('ShaderNodeMapRange'); e2.inputs['From Min'].default_value = 0.27; e2.inputs['From Max'].default_value = 0.44; e2.inputs['To Min'].default_value = 1.0; e2.inputs['To Max'].default_value = 0.0; L.new(me_.outputs[0], e2.inputs['Value'])
                     ee_ = N.new('ShaderNodeMath'); ee_.operation = 'MULTIPLY'; L.new(e1.outputs[0], ee_.inputs[0]); L.new(e2.outputs[0], ee_.inputs[1])
-                    ef = N.new('ShaderNodeMath'); ef.operation = 'MULTIPLY'; ef.inputs[1].default_value = 0.5; L.new(ee_.outputs[0], ef.inputs[0])
+                    ef = N.new('ShaderNodeMath'); ef.operation = 'MULTIPLY'; ef.inputs[1].default_value = float(os.environ.get('SALT', 0.06)); L.new(ee_.outputs[0], ef.inputs[0])
                     em_ = N.new('ShaderNodeMix'); em_.data_type = 'RGBA'; em_.inputs[7].default_value = (0.5, 0.5, 0.47, 1); L.new(ef.outputs[0], em_.inputs[0]); L.new(col, em_.inputs[6]); col = em_.outputs[2]
             nrm_out = nm.outputs[0]
             if name == 'tile':   # 本瓦：一壟一壟的圓脊與一排排的搭接
@@ -489,6 +490,32 @@ def canal_walls():   # 護岸：一整面掃描的日式石牆，網格細到 2 
         md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.strength = float(os.environ.get('WALLD', 0.055)); md.mid_level = 0.5
         b = len(LEAF_V); xw = s_ * (CANAL - 0.012); LEAF_V.extend([(xw, yb, za), (xw, yb, zb), (xw, yt, zb), (xw, yt, za)]); LEAF_F.append((b, b + 1, b + 2, b + 3))
     print('canal walls', len(SPANS))
+def bridge_faces():   # 橋的兩個立面：和護岸同一種石頭、同樣照位移圖推出凹凸，拱洞挖掉
+    SZ = 2.4; dt = bpy.data.textures['walldisp']; r = 2.3; res = 0.02
+    deck = lambda x: 2.2 + (1 - (x / 4.6) ** 2) * 0.75
+    for k, (zf, facing) in enumerate(((-29.0, 1), (-31.4, -1))):
+        nu, nv = int(9.2 / res), int(3.2 / res)
+        U, Vv = np.meshgrid(np.linspace(-4.6, 4.6, nu + 1), np.linspace(-0.25, 2.95, nv + 1))
+        top = deck(U) - 0.02; y = np.minimum(Vv, top)
+        co = np.stack([U, np.full_like(U, -zf), y], -1).reshape(-1, 3).astype(np.float32)
+        idx = (np.arange(nv)[:, None] * (nu + 1) + np.arange(nu)[None, :]).ravel()
+        quads = np.stack([idx, idx + 1, idx + nu + 2, idx + nu + 1], 1).astype(np.int32)
+        cx = co[quads][:, :, 0].mean(1); cy = co[quads][:, :, 2].mean(1); flat = (co[quads][:, :, 2].max(1) - co[quads][:, :, 2].min(1)) < 1e-4
+        keep = (np.hypot(cx, cy) > r + 0.02) & ~flat          # 拱洞裡的、被橋面削平的都不要
+        quads = quads[keep]
+        if facing < 0: quads = quads[:, ::-1].copy()
+        me = bpy.data.meshes.new('bface%d' % k); me.vertices.add(len(co)); me.vertices.foreach_set('co', co.ravel())
+        me.loops.add(quads.size); me.loops.foreach_set('vertex_index', quads.ravel()); me.polygons.add(len(quads))
+        me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
+        me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool)); me.update(calc_edges=True)
+        det = np.stack([(U + 7.3 + 3.1 * k).ravel(), (y + 0.9).ravel()], -1).astype(np.float32); lv = quads.ravel()
+        l0 = me.uv_layers.new(name='UVMap'); l0.data.foreach_set('uv', np.full(len(lv) * 2, 1.0 / EA, dtype=np.float32))
+        l1 = me.uv_layers.new(name='det'); l1.data.foreach_set('uv', det[lv].ravel())
+        l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
+        ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
+        me.materials.append(mats['stone_canal']); ob = bpy.data.objects.new('bface%d' % k, me); bpy.context.collection.objects.link(ob)
+        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.direction = 'Y'; md.strength = -facing * float(os.environ.get('WALLD', 0.055)); md.mid_level = 0.5
+    print('bridge faces')
 _MC, _BASE, EXTRA = {}, {}, []
 def load_model(name):   # 匯入一次，之後每次擺放都是同一份網格的分身（不佔額外記憶體）
     if name not in _MC:
@@ -517,7 +544,7 @@ def put(name, pos, yaw=0.0, scale=1.0, parts=None, origin='bbox', tilt=(0.0, 0.0
         if solid: EXTRA.append((ob, scale))
     return out
 if MODELS_ON:
-    canal_walls()
+    canal_walls(); bridge_faces()
     exec(compile(open(os.path.join(ROOT, 'blender', 'dress.py'), encoding='utf-8').read(), 'dress.py', 'exec'))
 
 # ---------------------------------------------------------------- 4. 場景：水面、霧、天光
@@ -806,11 +833,16 @@ def split_emit(ob):   # 光群組是掛在物件上的：把發光的面從大�
 for n_ in OBN: split_emit(OB[n_])
 w.lightgroup = 'sky'; so.lightgroup = 'sky'
 # 日出：太陽從水路遠端偏左、很低的角度照過來——右岸的二樓與屋頂、樹梢先亮，霧裡拉出光束；左岸還在影子裡
-sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 2.4)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(2.0)
+sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 2.4)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(float(os.environ.get('SUN_SOFT', 16.0)))
 so2 = bpy.data.objects.new('sunrise', sun2); sc.collection.objects.link(so2); so2.lightgroup = 'sun'
 from mathutils import Vector as _V
 _el = math.radians(float(os.environ.get('SUN_EL', 7.5))); _az = math.radians(float(os.environ.get('SUN_AZ', 20.0)))
 so2.rotation_euler = _V((math.sin(_az) * math.cos(_el), -math.cos(_az) * math.cos(_el), -math.sin(_el))).to_track_quat('-Z', 'Y').to_euler()
+# 日出不是只有一道硬光：太陽周圍一大片天空是亮的、暖的，街面和水面靠它整片亮起來
+glow2 = bpy.data.lights.new('sunrise_glow', 'SUN'); glow2.energy = float(os.environ.get('SUNGLOW', 0.55)); glow2.color = (1.0, 0.72, 0.5); glow2.angle = math.radians(70.0)
+sg2 = bpy.data.objects.new('sunrise_glow', glow2); sc.collection.objects.link(sg2); sg2.lightgroup = 'sun'
+_el2 = math.radians(32.0)
+sg2.rotation_euler = _V((math.sin(_az) * math.cos(_el2), -math.cos(_az) * math.cos(_el2), -math.sin(_el2))).to_track_quat('-Z', 'Y').to_euler()
 _vl.cycles.denoising_store_passes = True
 sc.render.compositor_device = 'CPU'
 CNG = bpy.data.node_groups.new('layers', 'CompositorNodeTree'); sc.compositing_node_group = CNG
