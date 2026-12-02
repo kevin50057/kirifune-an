@@ -449,3 +449,5 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .room-book .price b { font-size: 20px; }
   .room-book .btn { padding: 0 11px; }
 }
+/* 手機房卡再窄一點、貼右：左側的船頭提燈不再被卡片切到 */
+@media (max-width: 760px) { .room.left, .room.right { width: min(68vw, 19rem); margin-inline-end: -10px; padding-inline: 10px; } }

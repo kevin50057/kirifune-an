@@ -603,15 +603,15 @@ def street():
             for (za, zb) in spans:
                 x = s * CANAL; zm = (za + zb) / 2; ln = zb - za
                 if za > -37: ashlar(s, za, zb)
-                elif s > 0: quad((x, -0.05, za), (x, -0.05, zb), (x, Y0, zb), (x, Y0, za), 'stone_wall')
-                else: quad((x, -0.05, zb), (x, -0.05, za), (x, Y0, za), (x, Y0, zb), 'stone_wall')
+                else:   # 橋後一直到霧裡都是同一種護岸（原本改成一片平的石牆，尺度和前面不一樣）；隨機外觀的抽樣順序不動
+                    keep_ = RC.getstate(), RX.getstate(); n_ = len(P); ashlar(s, za, zb); P[n_:] = [q for q in P[n_:] if q['mat'] == 'stone_joint']; RC.setstate(keep_[0]); RX.setstate(keep_[1])
                 cf = ('+y', '-y', '-x' if s > 0 else '+x', '+x' if s > 0 else '-x', '+z', '-z')
                 if za > -37:   # 壓頂石一塊一塊鋪，留縫、微微不齊，往水面出挑 3 cm
                     zq = za
                     while zq < zb - 0.01:
                         lq = RC.uniform(0.9, 1.5)
                         if zb - (zq + lq) < 0.6: lq = zb - zq
-                        box((s * (CANAL + 0.195 + RC.uniform(-0.004, 0.004) * 2.5), Y0 + 0.05 + RC.uniform(-0.004, 0.004) * 2.2, zq + lq / 2), (0.45, 0.12, lq - 0.008), 'stone_cope', faces=cf, rz=RX.uniform(-0.014, 0.014), ry=RX.uniform(-0.006, 0.006))
+                        box((s * (CANAL + 0.195 + RC.uniform(-0.004, 0.004) * 5.5), Y0 + 0.05 + RC.uniform(-0.004, 0.004) * 4.5, zq + lq / 2), (0.45, 0.12, lq - 0.008 - 0.012 * (int(zq * 7) % 3 == 0)), 'stone_cope', faces=cf, rz=RX.uniform(-0.014, 0.014) * 2.4, ry=RX.uniform(-0.006, 0.006) * 2.5)
                         zq += lq
                 else:
                     box((s * (CANAL + 0.195), Y0 + 0.05, zm), (0.45, 0.12, ln), 'stone_cope', faces=cf)
@@ -2004,7 +2004,8 @@ def paint(p):
     if k in ('chochin', 'chochin_cream'):   # 提燈：燭火在中下段，往上下收暗；細細的骨圈、紙的接縫；有的寫一個字
         gn = e.get('gain', 1.0); u0 = e.get('u0', rr.random())
         f = np.clip(1.05 - ((vv - 0.38) / 0.47) ** 2 * 1.3, 0.0, 1.0) ** 1.35
-        f = f * (0.9 + 0.1 * np.cos((uu - u0) * 2 * math.pi))                              # 燭火不在正中，一側略亮
+        f = f * (0.86 + 0.14 * np.cos((uu - u0) * 2 * math.pi))                            # 燭火不在正中，一側略亮
+        f = np.clip(f * (0.62 + 0.5 * np.exp(-((vv - 0.36) / 0.21) ** 2)), 0, 1)             # 燭火那一段是亮芯，往上下口明顯收暗（原本整顆一樣亮）
         f = f[..., None]
         col = np.where(f > 0.6, mid + (core - mid) * (f - 0.6) / 0.4, edge + (mid - edge) * f / 0.6)
         if 'ribs' in e:

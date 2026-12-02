@@ -64,7 +64,7 @@ def bend_house(cx, cz, width, yaw, seed):
         return local(front+inset-(Y0-h)*.20,h,z)
     for (z0,i0),(z1,i1) in zip(ends,ends[1:]):
         t0,t1=rim(z0,i0,Y0),rim(z1,i1,Y0)
-        quad(rim(z0,i0,-.18),rim(z1,i1,-.18),t1,t0,'stone_cope')
+        quad(rim(z0,i0,-.18),rim(z1,i1,-.18),t1,t0,'stone_cope',mark=dict(kind='quay'))
         quad(t0,t1,local(rear,Y0,z1),local(rear,Y0,z0),'stone_pave')
         bar(t0,t1,.15,.08,'stone_cope')
     for z,inset in (ends[0],ends[-1]):
@@ -75,8 +75,10 @@ def bend_house(cx, cz, width, yaw, seed):
 
 bend_house(-3.85,-54.8,5.3,2.58,912)
 bend_house(2.68,-58.9,5.6,.57,270)
+QUAYS = [[q['pts'][i] for i in (0, 1, 3, 2)] for q in P if (q.get('mark') or {}).get('kind') == 'quay']   # 面片的點序是 [下起, 下迄, 上起, 上迄]
+P[:] = [q for q in P if (q.get('mark') or {}).get('kind') != 'quay']
 
-MATS['stone_canal'] = MATS['stone_block']
+MATS['stone_canal'] = MATS['stone_block']; MATS['stone_plinth'] = MATS['stone_block']
 # 門前的雜物：酒樽、梯子、水甕、木箱、竹帚、收起的傘、落水管——每戶不一樣，街面才不像同一個模組複製出來的
 def street_props():
     rq = random.Random(515); occ = {-1: [], 1: []}
@@ -172,7 +174,8 @@ IM_EM = np_image('emission', EM); IM_DC = np_image('decal', DC); del EM, DC
 PBR = {
     'wood_v': ('weathered_planks', 2.0, 0, (1.0, 0.97, 0.94), 1.0, 1.0, 0, 0.9), 'wood_v2': ('old_planks_02', 2.0, 0, (0.95, 0.92, 0.9), 1.0, 1.0, 0, 0.9),
     'door': ('black_painted_planks', 1.8, 0, (1.6, 1.5, 1.4), 1.0, 1.0, 0, 1.0),
-    'stone_canal': ('japanese_stone_wall', 2.4, 0, (0.82, 0.82, 0.84), 1.0, 1.0, 1, 0.9),
+    'stone_canal': (os.environ.get('WALL_UP', 'stone_wall_04'), float(os.environ.get('WALL_SZ', 2.1)), 0, (0.78, 0.78, 0.8), 1.0, 1.0, 1, 0.85),
+    'stone_plinth': (os.environ.get('WALL_LO', 'mossy_stone_wall'), float(os.environ.get('WALL_SZ_LO', 1.5)), 0, (0.8, 0.84, 0.76), 1.0, 1.0, 1, 1.0),
     'wood_post': ('Planks027B', 0.7, 1, (0.5, 0.46, 0.42), 1.0, 1.0, 1, 0.7), 'wood_h': ('weathered_brown_planks', 1.6, 1, (0.9, 0.86, 0.82), 1.1, 0.8, 0, 0.9),
     'wood_under': ('Planks024A', 1.4, 1, (0.9, 0.86, 0.8), 1.0, 0.8, 0, 1.0), 'signboard': ('Wood016', 0.6, 1, (0.9, 0.84, 0.76), 1.0, 0.6, 0, 0.8),
     'interior': ('PaintedPlaster011', 1.6, 0, (1.0, 0.92, 0.8), 1.0, 0.5, 0, 0.25),
@@ -194,7 +197,7 @@ PBR = {
 }
 FLAT = {  # 沒有掃描材質可配的小東西：單色
     'plant': ((0.035, 0.06, 0.03), 0.6), 'straw': ((0.42, 0.34, 0.18), 0.8), 'bamboo_node': ((0.14, 0.12, 0.07), 0.5), 'bamboo': ((0.2, 0.17, 0.1), 0.5),
-    'bamboo_pole': ((0.16, 0.14, 0.09), 0.55), 'sudare': ((0.2, 0.16, 0.09), 0.8), 'copper': ((0.06, 0.09, 0.07), 0.45), 'rope': ((0.2, 0.17, 0.12), 0.95),
+    'bamboo_pole': ((0.16, 0.14, 0.09), 0.55), 'sudare': ((0.2, 0.16, 0.09), 0.8), 'copper': ((0.035, 0.05, 0.04), float(os.environ.get('GUTTER_R', 0.88))), 'rope': ((0.2, 0.17, 0.12), 0.95),
     'rope_pale': ((0.27, 0.23, 0.16), 0.95), 'tatami': ((0.4, 0.38, 0.2), 0.8), 'tatami_heri': ((0.012, 0.016, 0.04), 0.7), 'iron': ((0.012, 0.012, 0.014), 0.5),
     'noren_indigo': ((0.02, 0.03, 0.09), 0.9), 'noren_peach': ((0.46, 0.26, 0.2), 0.9), 'noren_mauve': ((0.33, 0.25, 0.3), 0.9), 'noren_cream': ((0.42, 0.38, 0.31), 0.9),
     'felt': ((0.075, 0.02, 0.018), 0.95),
@@ -288,13 +291,13 @@ def make_pbr():
                 geo = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
                 nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.7; nz.inputs['Detail'].default_value = 6.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
                 ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.36; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
-                top = 0.3 if wet == 1 else 0.16
-                mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.16; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
+                top = float(os.environ.get('WET_TOP', 0.36)) if wet == 1 else 0.16
+                mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.11; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
                 mg = N.new('ShaderNodeMapRange'); mg.inputs['From Min'].default_value = top - 0.3; mg.inputs['From Max'].default_value = top - 0.12; L.new(ma.outputs[0], mg.inputs['Value'])   # 0 青苔 → 1 無
-                wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.47, 0.48, 0.43, 1)
+                wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.36, 0.38, 0.33, 1) if wet == 1 else (0.47, 0.48, 0.43, 1)
                 inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(mr.outputs[0], inv.inputs[1]); L.new(inv.outputs[0], wm.inputs[0]); L.new(col, wm.inputs[6])
                 am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.56, 0.8, 0.36)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
-                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.5)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
+                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.36)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
             if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
                 g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
                 mps = N.new('ShaderNodeMapping'); mps.inputs['Scale'].default_value = (7.0, 7.0, 0.45); L.new(g2.outputs['Position'], mps.inputs[0])
@@ -397,30 +400,50 @@ for slot in OB['prow'].material_slots:
     bs.inputs['Coat Roughness'].default_value=.13 if rail else .21
     bs.inputs['Coat IOR'].default_value=1.335
 assert applied_finish == {'boat_cap','boat_rail'}, applied_finish
-# 鏡頭船的其他木料：甲板、艙內、槳、船殼。一塊塊濕的地方顏色深、帶一層水光；乾的地方有踩舊磨淡的深淺
-for slot in OB['prow'].material_slots:
-    if slot.material is None or slot.material.name not in ('boat_deck', 'boat_in', 'oar', 'boat_hull'): continue
-    kind_ = slot.material.name; material = slot.material.copy(); material.name = 'rider_' + kind_; slot.material = material
-    nodes = material.node_tree.nodes; links = material.node_tree.links
-    bs = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED'); src = bs.inputs['Base Color'].links[0].from_socket
-    coord = nodes.new('ShaderNodeTexCoord')
-    damp = nodes.new('ShaderNodeTexNoise'); damp.inputs['Scale'].default_value = 2.1; damp.inputs['Detail'].default_value = 3.0; damp.inputs['Roughness'].default_value = 0.55
-    links.new(coord.outputs['Object'], damp.inputs['Vector'])
-    wet = nodes.new('ShaderNodeMapRange'); wet.interpolation_type = 'SMOOTHERSTEP'
-    wet.inputs['From Min'].default_value = 0.47; wet.inputs['From Max'].default_value = 0.66; wet.inputs['To Min'].default_value = 0.0
-    wet.inputs['To Max'].default_value = dict(boat_deck=0.9, boat_in=0.6, oar=0.5, boat_hull=0.35)[kind_]
-    links.new(damp.outputs['Fac'], wet.inputs['Value'])
-    worn = nodes.new('ShaderNodeTexNoise'); worn.inputs['Scale'].default_value = 11.0; worn.inputs['Detail'].default_value = 2.0
-    stretch = nodes.new('ShaderNodeVectorMath'); stretch.operation = 'MULTIPLY'; stretch.inputs[1].default_value = (1.0, 0.25, 1.0)
-    links.new(coord.outputs['Object'], stretch.inputs[0]); links.new(stretch.outputs[0], worn.inputs['Vector'])
-    shade = nodes.new('ShaderNodeMapRange'); shade.inputs['From Min'].default_value = 0.3; shade.inputs['From Max'].default_value = 0.75
-    shade.inputs['To Min'].default_value = 0.74; shade.inputs['To Max'].default_value = 1.2; links.new(worn.outputs['Fac'], shade.inputs['Value'])
-    tone_ = nodes.new('ShaderNodeMix'); tone_.data_type = 'RGBA'; tone_.blend_type = 'MULTIPLY'; tone_.inputs[0].default_value = 1.0
-    grey = nodes.new('ShaderNodeCombineColor'); [links.new(shade.outputs[0], grey.inputs[i]) for i in range(3)]
-    links.new(src, tone_.inputs[6]); links.new(grey.outputs[0], tone_.inputs[7])
-    soak = nodes.new('ShaderNodeMix'); soak.data_type = 'RGBA'; soak.blend_type = 'MULTIPLY'; soak.inputs[7].default_value = (0.5, 0.47, 0.43, 1)
-    links.new(wet.outputs[0], soak.inputs[0]); links.new(tone_.outputs[2], soak.inputs[6]); links.new(soak.outputs[2], bs.inputs['Base Color'])
-    links.new(wet.outputs[0], bs.inputs['Coat Weight']); bs.inputs['Coat Roughness'].default_value = 0.12; bs.inputs['Coat IOR'].default_value = 1.335
+# 兩艘船的木料都舊化：一塊塊濕的地方顏色深、帶一層水光；乾的地方有踩舊磨淡的深淺；
+# 船殼貼水那一圈是深色帶綠的水垢，上緣不齊，再上面一道乾掉的淺痕——船是泡在水裡的，不是擺在鏡子上。
+def weather(owner, kinds, tag):
+    for slot in owner.material_slots:
+        if slot.material is None or slot.material.name not in kinds: continue
+        kind_ = slot.material.name; material = slot.material.copy(); material.name = tag + kind_; slot.material = material
+        nodes = material.node_tree.nodes; links = material.node_tree.links
+        bs = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED'); src = bs.inputs['Base Color'].links[0].from_socket
+        coord = nodes.new('ShaderNodeTexCoord')
+        damp = nodes.new('ShaderNodeTexNoise'); damp.inputs['Scale'].default_value = 2.1; damp.inputs['Detail'].default_value = 3.0; damp.inputs['Roughness'].default_value = 0.55
+        links.new(coord.outputs['Object'], damp.inputs['Vector'])
+        wet = nodes.new('ShaderNodeMapRange'); wet.interpolation_type = 'SMOOTHERSTEP'
+        wet.inputs['From Min'].default_value = 0.47; wet.inputs['From Max'].default_value = 0.66; wet.inputs['To Min'].default_value = 0.0
+        wet.inputs['To Max'].default_value = dict(boat_deck=0.9, boat_in=0.6, oar=0.5, boat_hull=0.35, boat_roof=0.5, boat_roof_under=0.2, boat_rail=0.5, boat_cap=0.6).get(kind_, 0.4)
+        links.new(damp.outputs['Fac'], wet.inputs['Value'])
+        worn = nodes.new('ShaderNodeTexNoise'); worn.inputs['Scale'].default_value = 11.0; worn.inputs['Detail'].default_value = 2.0
+        stretch = nodes.new('ShaderNodeVectorMath'); stretch.operation = 'MULTIPLY'; stretch.inputs[1].default_value = (1.0, 0.25, 1.0)
+        links.new(coord.outputs['Object'], stretch.inputs[0]); links.new(stretch.outputs[0], worn.inputs['Vector'])
+        shade = nodes.new('ShaderNodeMapRange'); shade.inputs['From Min'].default_value = 0.3; shade.inputs['From Max'].default_value = 0.75
+        shade.inputs['To Min'].default_value = 0.72; shade.inputs['To Max'].default_value = 1.22; links.new(worn.outputs['Fac'], shade.inputs['Value'])
+        tone_ = nodes.new('ShaderNodeMix'); tone_.data_type = 'RGBA'; tone_.blend_type = 'MULTIPLY'; tone_.inputs[0].default_value = 1.0
+        grey = nodes.new('ShaderNodeCombineColor'); [links.new(shade.outputs[0], grey.inputs[i]) for i in range(3)]
+        links.new(src, tone_.inputs[6]); links.new(grey.outputs[0], tone_.inputs[7])
+        soak = nodes.new('ShaderNodeMix'); soak.data_type = 'RGBA'; soak.blend_type = 'MULTIPLY'; soak.inputs[7].default_value = (0.5, 0.47, 0.43, 1)
+        links.new(wet.outputs[0], soak.inputs[0]); links.new(tone_.outputs[2], soak.inputs[6]); out = soak.outputs[2]
+        coat = wet.outputs[0]
+        if kind_ == 'boat_hull':
+            geo = nodes.new('ShaderNodeNewGeometry'); xyz = nodes.new('ShaderNodeSeparateXYZ'); links.new(geo.outputs['Position'], xyz.inputs[0])
+            edge = nodes.new('ShaderNodeTexNoise'); edge.inputs['Scale'].default_value = 5.5; edge.inputs['Detail'].default_value = 4.0; links.new(geo.outputs['Position'], edge.inputs['Vector'])
+            lift = nodes.new('ShaderNodeMath'); lift.operation = 'MULTIPLY_ADD'; lift.inputs[1].default_value = -0.09; links.new(edge.outputs['Fac'], lift.inputs[0]); links.new(xyz.outputs['Z'], lift.inputs[2])
+            slime = nodes.new('ShaderNodeMapRange'); slime.interpolation_type = 'SMOOTHERSTEP'; slime.inputs['From Min'].default_value = 0.035; slime.inputs['From Max'].default_value = 0.075; slime.inputs['To Min'].default_value = 1.0; slime.inputs['To Max'].default_value = 0.0
+            links.new(lift.outputs[0], slime.inputs['Value'])     # 水線以上七八公分內是水垢
+            mark = nodes.new('ShaderNodeMix'); mark.data_type = 'RGBA'; mark.blend_type = 'MULTIPLY'; mark.inputs[7].default_value = (0.3, 0.36, 0.27, 1)
+            links.new(slime.outputs[0], mark.inputs[0]); links.new(out, mark.inputs[6])
+            dry0 = nodes.new('ShaderNodeMapRange'); dry0.inputs['From Min'].default_value = 0.075; dry0.inputs['From Max'].default_value = 0.095; links.new(lift.outputs[0], dry0.inputs['Value'])
+            dry1 = nodes.new('ShaderNodeMapRange'); dry1.inputs['From Min'].default_value = 0.095; dry1.inputs['From Max'].default_value = 0.17; dry1.inputs['To Min'].default_value = 1.0; dry1.inputs['To Max'].default_value = 0.0; links.new(lift.outputs[0], dry1.inputs['Value'])
+            line_ = nodes.new('ShaderNodeMath'); line_.operation = 'MULTIPLY'; links.new(dry0.outputs[0], line_.inputs[0]); links.new(dry1.outputs[0], line_.inputs[1])
+            pale = nodes.new('ShaderNodeMath'); pale.operation = 'MULTIPLY'; pale.inputs[1].default_value = 0.22; links.new(line_.outputs[0], pale.inputs[0])
+            salt = nodes.new('ShaderNodeMix'); salt.data_type = 'RGBA'; salt.inputs[7].default_value = (0.42, 0.4, 0.36, 1); links.new(pale.outputs[0], salt.inputs[0]); links.new(mark.outputs[2], salt.inputs[6]); out = salt.outputs[2]
+            both = nodes.new('ShaderNodeMath'); both.operation = 'MAXIMUM'; links.new(wet.outputs[0], both.inputs[0]); links.new(slime.outputs[0], both.inputs[1]); coat = both.outputs[0]
+        links.new(out, bs.inputs['Base Color'])
+        if not bs.inputs['Coat Weight'].links: links.new(coat, bs.inputs['Coat Weight']); bs.inputs['Coat Roughness'].default_value = 0.12; bs.inputs['Coat IOR'].default_value = 1.335
+weather(OB['prow'], ('boat_deck', 'boat_in', 'oar', 'boat_hull'), 'rider_')
+weather(OB['boat'], ('boat_deck', 'boat_in', 'oar', 'boat_hull', 'boat_roof', 'boat_roof_under', 'boat_rail', 'boat_cap'), 'moored_')
 
 
 # ---------------------------------------------------------------- 3. 柳葉：真的葉片卡（LeafSet013），一枝一枝掛下來
@@ -497,40 +520,62 @@ WIL, LEAF_V, LEAF_F = willow_leaves()
 from mathutils import Matrix, Vector, Euler
 import glob as _glob
 MODELS = os.environ.get('MODEL_DIR') or os.path.join(ROOT, 'blender', 'models', 'cache')   # 先跑 blender/models/fetch.py
-def canal_walls():   # 護岸：一整面掃描的日式石牆，網格細到 2 cm、照位移圖真的推出凹凸（不是法線貼圖假裝的）
-    SZ = 2.4; dt = bpy.data.textures.new('walldisp', 'IMAGE'); dt.image = tex_img('japanese_stone_wall', 'Displacement'); dt.extension = 'REPEAT'
+WALL_UP, WALL_LO = os.environ.get('WALL_UP', 'stone_wall_04'), os.environ.get('WALL_LO', 'mossy_stone_wall')
+WALL_SZ, WALL_SZ_LO = float(os.environ.get('WALL_SZ', 2.1)), float(os.environ.get('WALL_SZ_LO', 1.5))
+def relief(asset):   # 掃描的位移圖讀成陣列，自己在網格頂點上取樣（兩種石頭要在同一面牆上接起來）
+    im = tex_img(asset, 'Displacement'); w_, h_ = im.size; a_ = np.empty(w_ * h_ * 4, dtype=np.float32); im.pixels.foreach_get(a_); a_ = a_.reshape(h_, w_, 4)[..., 0]
+    def at(u, v):
+        x = (u % 1.0) * w_ - 0.5; y = (v % 1.0) * h_ - 0.5; x0 = np.floor(x).astype(int); y0 = np.floor(y).astype(int); fx = x - x0; fy = y - y0
+        g = lambda i, j: a_[j % h_, i % w_]
+        return (g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy
+    return at
+def relief_sheet(name, X, Z, Y, nx, nz, u, v, flip):
+    """一面掃描石牆：X、Z、Y 是還沒推出去的網格（three.js 座標），(nx, nz) 是朝水面的法線，u、v 是公尺。
+    貼水往上約四十公分是一圈略微凸出的根石（長青苔的小塊石、縫很深），上面是亂積的花崗石；頂點照各自的位移圖真的推出去。"""
+    du, dl = float(os.environ.get('WALLD', 0.085)), float(os.environ.get('WALLD_LO', 0.07))
+    line = 0.39 + 0.03 * np.sin(Z * 0.83 + 1.7 * nx) + 0.018 * np.sin(Z * 2.9 + X * 1.3 + 0.6)   # 根石頂的高度沿著水路略有起伏
+    m = np.clip((Y - line + 0.03) / 0.06, 0, 1); m = m * m * (3 - 2 * m)   # 0 根石 → 1 上段
+    d = (dl * (RELIEF_LO(u / WALL_SZ_LO, v / WALL_SZ_LO) - 0.5) + 0.04) * (1 - m) + du * (RELIEF_UP(u / WALL_SZ, v / WALL_SZ) - 0.5) * m
+    co = np.stack([X + nx * d, -(Z + nz * d), Y], -1).reshape(-1, 3).astype(np.float32)
+    nv, nu = X.shape[0] - 1, X.shape[1] - 1
+    idx = (np.arange(nv)[:, None] * (nu + 1) + np.arange(nu)[None, :]).ravel()
+    quads = np.stack([idx, idx + 1, idx + nu + 2, idx + nu + 1], 1).astype(np.int32)
+    if flip: quads = quads[:, ::-1].copy()
+    me = bpy.data.meshes.new(name); me.vertices.add(len(co)); me.vertices.foreach_set('co', co.ravel())
+    me.loops.add(quads.size); me.loops.foreach_set('vertex_index', quads.ravel()); me.polygons.add(len(quads))
+    me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
+    me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool))
+    me.materials.append(mats['stone_canal']); me.materials.append(mats['stone_plinth'])
+    me.polygons.foreach_set('material_index', (m.ravel()[quads].mean(1) < 0.5).astype(np.int32)); me.update(calc_edges=True)
+    lv = quads.ravel(); det = np.stack([u.ravel(), v.ravel()], -1).astype(np.float32)
+    l0 = me.uv_layers.new(name='UVMap'); l0.data.foreach_set('uv', np.full(len(lv) * 2, 1.0 / EA, dtype=np.float32))
+    l1 = me.uv_layers.new(name='det'); l1.data.foreach_set('uv', det[lv].ravel())
+    ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
+    ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob); return ob
+def canal_walls():
+    """護岸：網格細到 2 cm（遠處放粗），石塊凸出來、灰縫凹進去——縫是影子，不是畫上去的黑線。橋後一直到彎道都是同一種石頭、同一個尺度。"""
+    global RELIEF_UP, RELIEF_LO
+    RELIEF_UP, RELIEF_LO = relief(WALL_UP), relief(WALL_LO)
     for k, (s_, za, zb) in enumerate(SPANS):
-        res = 0.02 if za > -18 else 0.04; yb, yt = -0.45, Y0 - 0.005
+        res = 0.02 if za > -18 else 0.04 if za > -40 else 0.08; yb, yt = -0.45, Y0 - 0.005
         nu = max(2, int((za - zb) / res)); nv = max(2, int((yt - yb) / res)); off = RP.random() * 5
         U, Vv = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
-        z = za - U * (za - zb); y = yb + Vv * (yt - yb); x = np.full_like(z, s_ * (CANAL - 0.012))
-        co = np.stack([x, -z, y], -1).reshape(-1, 3).astype(np.float32)
-        idx = (np.arange(nv)[:, None] * (nu + 1) + np.arange(nu)[None, :]).ravel()
-        quads = np.stack([idx, idx + 1, idx + nu + 2, idx + nu + 1], 1).astype(np.int32)
-        if s_ > 0: quads = quads[:, ::-1].copy()   # 法線朝運河
-        me = bpy.data.meshes.new('cwall%d' % k); me.vertices.add(len(co)); me.vertices.foreach_set('co', co.ravel())
-        me.loops.add(quads.size); me.loops.foreach_set('vertex_index', quads.ravel()); me.polygons.add(len(quads))
-        me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
-        me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool)); me.update(calc_edges=True)
-        along = U * (za - zb)
-        u = along + off
-        v = y - yb + 0.37
-        # A single repaired bay uses differently sized masonry from the same stone.
-        # Sample both real relief and photography from the same patch and slight bedding slope.
-        if s_ == -1 and abs(za - 3.0) < 0.02:
-            u = off + along * 1.13
-            v = v * 1.20 + 0.91 + 0.024 * along
-        lv = quads.ravel(); det = np.stack([u.ravel(), v.ravel()], -1).astype(np.float32)
-        l0 = me.uv_layers.new(name='UVMap'); l0.data.foreach_set('uv', np.full(len(lv) * 2, 1.0 / EA, dtype=np.float32))
-        l1 = me.uv_layers.new(name='det'); l1.data.foreach_set('uv', det[lv].ravel())
-        l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
-        ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
-        me.materials.append(mats['stone_canal']); ob = bpy.data.objects.new('cwall%d' % k, me); bpy.context.collection.objects.link(ob)
-        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.strength = float(os.environ.get('WALLD', 0.042)); md.mid_level = 0.5
+        z = za - U * (za - zb); y = yb + Vv * (yt - yb)
+        along = U * (za - zb); u = along + off; v = y - yb + 0.37
+        if s_ == -1 and abs(za - 3.0) < 0.02:   # 修補過的一段：同一種石頭、砌得比較密
+            u = off + along * 1.13; v = v * 1.20 + 0.91 + 0.024 * along
+        relief_sheet('cwall%d' % k, np.full_like(z, s_ * (CANAL - 0.012)), z, y, -float(s_), 0.0, u, v, s_ > 0)
         b = len(LEAF_V); xw = s_ * (CANAL - 0.012); LEAF_V.extend([(xw, yb, za), (xw, yb, zb), (xw, yt, zb), (xw, yt, za)]); LEAF_F.append((b, b + 1, b + 2, b + 3))
-    print('canal walls', len(SPANS))
+    for k, (A, B, C, D) in enumerate(QUAYS):   # 彎道那兩戶腳下的護岸：斜的、不順著水路，一樣用掃描石牆推出凹凸
+        A, B, C, D = (np.array(q, dtype=float) for q in (A, B, C, D)); L = float(np.linalg.norm(B - A)); H = float(D[1] - A[1])
+        nu = max(2, int(L / 0.05)); nv = max(2, int(H / 0.05)); U, Vv = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
+        Pt = (A[None, None] * (1 - U[..., None]) + B[None, None] * U[..., None]) * (1 - Vv[..., None]) + (D[None, None] * (1 - U[..., None]) + C[None, None] * U[..., None]) * Vv[..., None]
+        n = np.cross(B - A, D - A); n[1] = 0; n /= np.linalg.norm(n)
+        if n[2] < 0: n = -n            # 朝橋這一側
+        relief_sheet('quay%d' % k, Pt[..., 0], Pt[..., 2], Pt[..., 1], float(n[0]), float(n[2]), U * L + 3.1 * k, Pt[..., 1] + 0.82, False)
+    print('canal walls', len(SPANS), 'bend quays', len(QUAYS))
 def bridge_faces():   # 橋的兩個立面：和護岸同一種石頭、同樣照位移圖推出凹凸，拱洞挖掉
-    SZ = 2.4; dt = bpy.data.textures['walldisp']; r = 2.3; res = 0.02
+    SZ = WALL_SZ; dt = bpy.data.textures.new('walldisp', 'IMAGE'); dt.image = tex_img(WALL_UP, 'Displacement'); dt.extension = 'REPEAT'; r = 2.3; res = 0.02
     deck = lambda x: 2.2 + (1 - (x / 4.6) ** 2) * 0.75
     for k, (zf, facing) in enumerate(((-29.0, 1), (-31.4, -1))):
         nu, nv = int(9.2 / res), int(3.2 / res)
@@ -553,7 +598,7 @@ def bridge_faces():   # 橋的兩個立面：和護岸同一種石頭、同樣�
         l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
         ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
         me.materials.append(mats['stone_canal']); ob = bpy.data.objects.new('bface%d' % k, me); bpy.context.collection.objects.link(ob)
-        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.direction = 'Y'; md.strength = -facing * float(os.environ.get('WALLD', 0.042)); md.mid_level = 0.5
+        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.direction = 'Y'; md.strength = -facing * float(os.environ.get('WALLD', 0.085)); md.mid_level = 0.5
     print('bridge faces')
 _MC, _BASE, EXTRA = {}, {}, []
 def load_model(name):   # 匯入一次，之後每次擺放都是同一份網格的分身（不佔額外記憶體）
@@ -673,17 +718,17 @@ reach_profile = WN.new('ShaderNodeMapRange')
 reach_profile.interpolation_type = 'SMOOTHERSTEP'
 reach_profile.inputs['From Min'].default_value = 0.15
 reach_profile.inputs['From Max'].default_value = 1.05
-reach_profile.inputs['To Min'].default_value = 0.88
+reach_profile.inputs['To Min'].default_value = float(os.environ.get('REACH', 0.6))
 reach_profile.inputs['To Max'].default_value = 0.0
 WL.new(reach_distance.outputs['Value'], reach_profile.inputs['Value'])
 # Directional, irregular ripples overlap in a short open stretch of the channel.
 wave_axes = WN.new('ShaderNodeMapping')
 wave_axes.inputs['Rotation'].default_value[2] = math.radians(14)
 WL.new(wg.outputs['Position'], wave_axes.inputs['Vector'])
-wave_axes.inputs['Scale'].default_value = (2.3, 9.0, 1.0)
+wave_axes.inputs['Scale'].default_value = (4.7, 5.6, 1.0)
 surface_wave = WN.new('ShaderNodeTexNoise')
 surface_wave.inputs['Scale'].default_value = 1.0
-surface_wave.inputs['Distortion'].default_value = 0.65
+surface_wave.inputs['Distortion'].default_value = 1.1
 surface_wave.inputs['Detail'].default_value = 1.6
 surface_wave.inputs['Roughness'].default_value = 0.52
 WL.new(wave_axes.outputs['Vector'], surface_wave.inputs['Vector'])
@@ -692,11 +737,64 @@ wave_cover.operation = 'MULTIPLY'
 WL.new(reach_profile.outputs[0], wave_cover.inputs[0])
 WL.new(rough_patch.outputs['Fac'], wave_cover.inputs[1])
 surface_slope = WN.new('ShaderNodeBump')
-surface_slope.inputs['Distance'].default_value = 0.015
+surface_slope.inputs['Distance'].default_value = 0.008
 WL.new(wave_cover.outputs[0], surface_slope.inputs['Strength'])
 WL.new(surface_wave.outputs['Fac'], surface_slope.inputs['Height'])
 WL.new(wbp.outputs['Normal'], surface_slope.inputs['Normal'])
 WL.new(surface_slope.outputs['Normal'], wb.inputs['Normal'])
+# 水和東西相接的地方：船身、樁、護岸腳。
+# 先算一張俯視的「離最近物體幾公尺」的圖（1.5 cm 一格）：貼著物體的一圈水面被表面張力拉高（映出的是物體自己，所以是一道暗邊）、
+# 船和樁周圍有幾圈往外淡掉的小波、牆腳和船邊聚著一層浮塵（那裡的水不那麼像鏡子）。
+if os.environ.get('CONTACT', '1') == '1':
+    CX0, CX1, CY0, CY1, CS = -CANAL - 0.2, NX + 0.3, -18.0, 78.0, 0.015
+    cw_, ch_ = int((CX1 - CX0) / CS), int((CY1 - CY0) / CS)
+    gx = CX0 + (np.arange(cw_) + 0.5) * CS; gy = CY0 + (np.arange(ch_) + 0.5) * CS   # Blender 的 x、y（y = −z）
+    wall_l = gx[None, :] + (CANAL - 0.04); right_edge = np.where((-gy[:, None] > NZ0) & (-gy[:, None] < NZ1), NX - 0.04, CANAL - 0.04)
+    d_all = np.minimum(wall_l, right_edge - gx[None, :]).astype(np.float32); d_all = np.maximum(d_all, 0)
+    zz_ = -gy[:, None]; notch = np.minimum(np.abs(zz_ - NZ0), np.abs(zz_ - NZ1)) + 0 * gx[None, :]
+    d_all = np.where(gx[None, :] > CANAL - 0.04, np.minimum(d_all, notch), d_all)   # 石階凹口的兩道端壁
+    d_obj = np.full((ch_, cw_), 9.0, dtype=np.float32)
+    def stamp(x0, x1, y0, y1, fn):   # 只在物體附近那一塊算距離
+        i0, i1 = max(0, int((x0 - CX0) / CS)), min(cw_, int((x1 - CX0) / CS) + 1); j0, j1 = max(0, int((y0 - CY0) / CS)), min(ch_, int((y1 - CY0) / CS) + 1)
+        if i1 > i0 and j1 > j0: d_obj[j0:j1, i0:i1] = np.minimum(d_obj[j0:j1, i0:i1], fn(gx[None, i0:i1], gy[j0:j1, None]))
+    for post in MOORING_POSTS:
+        stamp(post['x'] - 1.2, post['x'] + 1.2, -post['z'] - 1.2, -post['z'] + 1.2, lambda X, Y, q=post: np.maximum(np.hypot(X - q['x'], Y + q['z']) - q['radius'], 0).astype(np.float32))
+    wl_ = np.array(waterline(), dtype=float); cyaw, syaw = math.cos(BOAT_YAW), math.sin(BOAT_YAW)
+    def hull_distance(X, Y):   # 屋形船的水線外形（船身座標：z 沿船長、x 是半寬）
+        dx, dz = X - BOAT_POS[0], -Y - BOAT_POS[2]; xl = dx * cyaw - dz * syaw; zl = dx * syaw + dz * cyaw
+        half = np.interp(zl, wl_[:, 0], wl_[:, 1], left=0, right=0); inside = (np.abs(xl) < half) & (zl > wl_[0, 0]) & (zl < wl_[-1, 0]); best = np.full(np.broadcast(X, Y).shape, 9.0)
+        for sgn in (-1, 1):
+            for (za_, ha_), (zb_, hb_) in zip(wl_, wl_[1:]):
+                ax, az, bx, bz = sgn * ha_, za_, sgn * hb_, zb_; ex, ez = bx - ax, bz - az; tt = np.clip(((xl - ax) * ex + (zl - az) * ez) / max(ex * ex + ez * ez, 1e-9), 0, 1)
+                best = np.minimum(best, np.hypot(xl - ax - tt * ex, zl - az - tt * ez))
+        return np.where(inside, 0, best).astype(np.float32)
+    stamp(BOAT_POS[0] - 4.6, BOAT_POS[0] + 4.6, -BOAT_POS[2] - 4.6, -BOAT_POS[2] + 4.6, hull_distance)
+    field = np.zeros((ch_, cw_, 4), dtype=np.float32); field[..., 0] = np.minimum(d_all, d_obj); field[..., 1] = d_obj; field[..., 3] = 1
+    cim = bpy.data.images.new('water_contact', cw_, ch_, alpha=False, float_buffer=True, is_data=True); cim.pixels.foreach_set(field.ravel()); cim.update()
+    cuv = WN.new('ShaderNodeMapping'); cuv.inputs['Location'].default_value = (-CX0 / (CX1 - CX0), -CY0 / (CY1 - CY0), 0); cuv.inputs['Scale'].default_value = (1 / (CX1 - CX0), 1 / (CY1 - CY0), 1)
+    WL.new(wg.outputs['Position'], cuv.inputs['Vector'])
+    ctex = WN.new('ShaderNodeTexImage'); ctex.image = cim; ctex.interpolation = 'Cubic'; ctex.extension = 'EXTEND'; WL.new(cuv.outputs['Vector'], ctex.inputs['Vector'])
+    csep = WN.new('ShaderNodeSeparateColor'); WL.new(ctex.outputs['Color'], csep.inputs['Color'])
+    def cmath(op, a_, b_=None, clamp=False):
+        n_ = WN.new('ShaderNodeMath'); n_.operation = op; n_.use_clamp = clamp
+        for i, v in enumerate((a_, b_)):
+            if v is None: continue
+            if isinstance(v, (int, float)): n_.inputs[i].default_value = v
+            else: WL.new(v, n_.inputs[i])
+        return n_.outputs[0]
+    d_any, d_near = csep.outputs[0], csep.outputs[1]
+    meniscus = cmath('POWER', math.exp(-1 / 0.022), d_any)                      # 貼著物體兩三公分內拉高
+    ring = cmath('MULTIPLY', cmath('SINE', cmath('MULTIPLY', d_near, math.tau / 0.085)), cmath('POWER', math.exp(-1 / 0.2), d_near))
+    wob = WN.new('ShaderNodeTexNoise'); wob.inputs['Scale'].default_value = 2.6; wob.inputs['Detail'].default_value = 1.0; WL.new(wg.outputs['Position'], wob.inputs['Vector'])
+    ring = cmath('MULTIPLY', ring, cmath('MULTIPLY', wob.outputs['Fac'], float(os.environ.get('RINGS', 0.5))))      # 幾圈不完整、深淺不一的小波
+    cb = WN.new('ShaderNodeBump'); cb.inputs['Distance'].default_value = 0.006; cb.inputs['Strength'].default_value = 1.0
+    WL.new(cmath('ADD', meniscus, ring), cb.inputs['Height']); WL.new(surface_slope.outputs['Normal'], cb.inputs['Normal']); WL.new(cb.outputs['Normal'], wb.inputs['Normal'])
+    dust = WN.new('ShaderNodeTexNoise'); dust.inputs['Scale'].default_value = 7.0; dust.inputs['Detail'].default_value = 3.0; WL.new(wg.outputs['Position'], dust.inputs['Vector'])
+    film = cmath('MULTIPLY', cmath('POWER', math.exp(-1 / 0.07), d_any), cmath('MULTIPLY', dust.outputs['Fac'], float(os.environ.get('SCUM', 0.5))), clamp=True)   # 牆腳、船邊的浮塵
+    WL.new(cmath('ADD', film, wb.inputs['Roughness'].default_value), wb.inputs['Roughness'])
+    scum = WN.new('ShaderNodeMix'); scum.data_type = 'RGBA'; scum.inputs[6].default_value = wb.inputs['Base Color'].default_value; scum.inputs[7].default_value = (0.045, 0.05, 0.036, 1)
+    WL.new(film, scum.inputs[0]); WL.new(scum.outputs[2], wb.inputs['Base Color'])
+    print('water contact field', cw_, ch_, 'posts', len(MOORING_POSTS))
 wat.data.materials.append(wm_)
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 31, 4.94)); fog = bpy.context.active_object; fog.name = 'fog'; fog.scale = (CANAL * 2 + 12, 100, 10.12)
 fm = bpy.data.materials.new('fog'); fm.use_nodes = True; FN = fm.node_tree.nodes; FL = fm.node_tree.links
