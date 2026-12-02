@@ -88,6 +88,7 @@ function onScroll() {
   canal.setCovered(covered);
   dock.inert = covered;
   dock.classList.toggle('away', covered);
+  dock.classList.toggle('compact', scrollY > vh * 0.6 && lab.hidden && todBox.hidden && dock.parentElement !== reserveTools);   // 離開首幕後縮成圓鈕，不壓住卡片上的字
 }
 const photoDialog = $('#boat-photos');
 const requestScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } };
@@ -233,6 +234,7 @@ if (canal && dock) {
     v0: '街景是 Blender Cycles 離線算好的底圖；水的波動、霧、光暈、燭火的明滅在瀏覽器裡即時算。',
     v1: '每一張底圖附一張距離圖。瀏覽器把底圖照距離攤成立體的面，鏡頭一側移，前後的東西就錯開——左右移動指標試試。',
     v2: '藍色是水面。倒影的扭動越靠近石岸與船身越小（橘色），到邊上剛好是零，岸上的顏色不會被扯進水裡。',
+    v4: '分割線左邊是離線算好的那張底圖，右邊是瀏覽器加上水波、霧與打光之後的成品。左右移動指標可以拖動分割線。',
     v3: '128×512 格的高度場，每秒推進 50 步。滑過水面可以造波。簷滴和船身起伏也會帶動水面，波遇到繫船樁會反射。',
     sky: '只留天光：實拍的陰天全景，加一道破曉前的冷色光。',
     sun: '只留日出：很低的太陽從水路遠端照過來，先亮的是右岸的二樓和屋頂。',
@@ -240,10 +242,20 @@ if (canal && dock) {
     win: '只留紙窗：屋裡透出來的光。四層是同一次算圖分出來的，相加就是成品，權重可以即時調。',
   };
   const shift = $('#lab-shift');
-  const view = { view: 0, solo: null, wire: false, peek: false, px: null, shiftMeters: null };
+  const view = { view: 0, solo: null, wire: false, peek: false, px: null, shiftMeters: null, split: 0.5 };
+  const splitEl = $('#split');
+  const rainBtn = $('#rain-btn'); let raining = false;
+  rainBtn.hidden = mqReduce.matches;
+  function setRain(on) { raining = on; canal.setRain(on); rainBtn.setAttribute('aria-pressed', String(on)); rainBtn.setAttribute('aria-label', on ? '下雨：下雨中，按下停止' : '下雨：關閉中，按下開始下雨'); }
+  rainBtn.addEventListener('click', () => setRain(!raining));
+  mqReduce.addEventListener('change', (e) => { rainBtn.hidden = e.matches; if (e.matches) setRain(false); });
+  const stressBtn = $('#hud-stress'); let stressed = false;
+  const setStress = (on) => { stressed = on; canal.stress(on ? 2 : 1); stressBtn.setAttribute('aria-pressed', String(on)); stressBtn.textContent = on ? '加壓中 ×2（再按還原）' : '畫布加壓 ×2'; };
+  stressBtn.addEventListener('click', () => setStress(!stressed));
   const applyView = () => {
     view.peek = view.view === 1 || view.wire;
     canal.setView({ ...view, inspecting: true });
+    splitEl.hidden = view.view !== 4; splitEl.style.setProperty('--split', view.split);
     for (const b of $$('[data-view]', lab)) b.setAttribute('aria-checked', String(+b.dataset.view === view.view));
     for (const b of $$('[data-solo]', lab)) b.setAttribute('aria-checked', String((b.dataset.solo || null) === view.solo));
     for (const b of $$('[role="radio"]', lab)) b.tabIndex = b.getAttribute('aria-checked') === 'true' ? 0 : -1;
@@ -326,7 +338,8 @@ if (canal && dock) {
       lab.querySelector('[data-view][aria-checked="true"]').focus({ preventScroll: true });
       hudShown = -Infinity; refreshHud(performance.now()); }
     else {
-      Object.assign(view, { view: 0, solo: null, wire: false, peek: false, px: null, shiftMeters: null });
+      if (stressed) setStress(false);
+      Object.assign(view, { view: 0, solo: null, wire: false, peek: false, px: null, shiftMeters: null, split: 0.5 }); splitEl.hidden = true;
       labWire.checked = false;
       shift.setAttribute('aria-pressed', 'false');
       shift.textContent = '鏡頭右移 12 cm';
@@ -353,6 +366,7 @@ if (canal && dock) {
   // 深度／網格檢視時，指標左右移＝鏡頭側移；沒在動就自己慢慢擺
   let peekIdle = 0;
   addEventListener('pointermove', (e) => {
+    if (view.view === 4 && !lab.hidden && !dock.contains(e.target)) { view.split = Math.min(0.96, Math.max(0.04, e.clientX / Math.max(innerWidth, 1))); canal.setView({ ...view, inspecting: true }); splitEl.style.setProperty('--split', view.split); return; }
     if (!view.peek || view.shiftMeters !== null || lab.contains(e.target)) return;
     view.px = (e.clientX / Math.max(innerWidth, 1)) * 2 - 1;
     canal.setView({ ...view, inspecting: true });
