@@ -5,10 +5,10 @@ SECS=[(s,150) for s in sys.argv[2].split(",")]
 ARGS=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
+        b = await p.chromium.launch(channel="chrome", args=ARGS)
         ctx=await b.new_context(viewport={"width":1538,"height":756},device_scale_factor=1, locale="zh-TW"); await ctx.add_init_script("window.CANAL_QUALITY=\"high\""); pg=await ctx.new_page()
         await pg.goto("http://127.0.0.1:8765/index.html"); await pg.wait_for_function('window.__canal && document.querySelector("#canal").classList.contains("ready")',timeout=60000)
-        await pg.wait_for_function("__canal.info().plates >= 4", timeout=120000)
+        await pg.wait_for_function("__canal.info().station === 'hero'", timeout=120000)
         for sec,off in SECS:
             await pg.evaluate("([s,o])=>{const r=document.getElementById(s).getBoundingClientRect(); window.scrollTo(0, window.scrollY + r.top - o)}",[sec,off]); await pg.wait_for_timeout(5000)
             await pg.screenshot(path=f"out/seam-{sec}.png")

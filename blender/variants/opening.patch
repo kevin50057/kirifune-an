@@ -1,0 +1,132 @@
+--- a/blender/build_street.py
++++ b/blender/build_street.py
+@@ -1096,28 +1096,7 @@
+         cap_o = [(q[0] + sd * 0.022, q[1] + 0.012, q[2]) for q in shr]; cap_i = [(q[0] - sd * 0.02, q[1] + 0.012, q[2]) for q in ish]
+         strip(cap_o, cap_i, sd, 'boat_cap', 0.08, flip=True); strip(cap_o, shr, sd, 'boat_cap', 0.03, dens=0.6)
+     b0, w0, k0, h0 = st(-1.0)
+-    # Worn arrises and a sloping end-grain cut catch different parts of the sky.
+-    foot = pw((0, k0 - 0.1, -H2 + 0.07))
+-    head = pw((0, h0 + 0.24, -H2 - 0.1))
+-    axis = head - foot
+-    length = np.linalg.norm(axis)
+-    axis /= length
+-    across = np.array((1.0, 0.0, 0.0))
+-    fore = np.cross(across, axis)
+-    def section(center, width, depth, chamfer, slope=0):
+-        outline = [(width-chamfer,depth),(width,depth-chamfer),(width,-depth+chamfer),(width-chamfer,-depth),(-width+chamfer,-depth),(-width,-depth+chamfer),(-width,depth-chamfer),(-width+chamfer,depth)]
+-        return [center+across*x+fore*z+axis*(slope*z) for x,z in outline]
+-    root = section(foot, .036, .065, .008)
+-    shoulder = section(head-axis*.010, .034, .061, .009, .10)
+-    crown = section(head, .028, .055, .007, .10)
+-    piece('boat_rail')
+-    for low, high in ((root, shoulder), (shoulder, crown)):
+-        for i in range(8):
+-            j = (i+1)%8
+-            quad(low[i],low[j],high[j],high[i],'boat_rail')
+-    for i in range(0,8,2):
+-        quad(head,crown[i],crown[(i+1)%8],crown[(i+2)%8],'boat_rail')
+-    piece_end()
++    bar(pw((0, k0 - 0.1, -H2 + 0.07)), pw((0, h0 + 0.24, -H2 - 0.1)), 0.07, 0.13, 'boat_rail', up=(0, 0, 1))
+     pa, pb = [], []
+     for i in range(7):   # 艏甲板底下的暗面
+         t = -1.0 + 0.34 * i / 6; b_, w_, k_, h_ = st(t); x = max(w_ - 0.05, 0.0)
+@@ -1149,24 +1128,7 @@
+         t = i / 6; q = a * (1 - t) + b * t; q[1] += 0.03 * math.sin(math.pi * t)
+         if prev is not None: cyl(pw(prev), pw(q), 0.0115, 'rope', n=5, dens=0.6)
+         prev = q
+-    # Three turns of one line follow the four faces of the post.
+-    rope_radius = .009
+-    first = pw((0, h0 + .012, -H2 - .05))
+-    base = foot + axis*np.dot(first-foot,axis)
+-    wrap = []
+-    half_w, half_d, corner = .035+rope_radius, .063+rope_radius, .017
+-    for turn in range(3):
+-        for side in range(4):
+-            sign_x = (1,-1,-1,1)[side]
+-            sign_z = (1,1,-1,-1)[side]
+-            for step in range(5):
+-                angle = (side + step/4)*math.pi/2
+-                x = sign_x*(half_w-corner) + corner*math.cos(angle)
+-                z = sign_z*(half_d-corner) + corner*math.sin(angle)
+-                height = (turn+(side+step/4)/4)*.021
+-                wrap.append(base + across*x + fore*z + axis*height)
+-    for a_, b_ in zip(wrap,wrap[1:]):
+-        cyl(a_,b_,rope_radius,'rope',n=8,dens=.7)
++    for dy in (0.0, 0.024, 0.048): cyl(pw((0.0, h0 + 0.0 + dy, -H2 - 0.05)), pw((0.0, h0 + 0.022 + dy, -H2 - 0.054)), 0.066, 'rope', n=8, dens=0.6)
+     # 擱在舷邊的槳：圓桿接一片扁平的槳葉
+     o0, o1, o2 = np.array((0.32, sheer(-0.3) + 0.035, tb * H2)), np.array((0.27, sheer(-0.72) + 0.03, -0.72 * H2)), np.array((0.17, sheer(-0.95) + 0.06, -0.97 * H2))
+     cyl(pw(o0), pw(o1), 0.02, 'oar', n=8)
+--- a/blender/dress.py
++++ b/blender/dress.py
+@@ -78,6 +78,3 @@
+ 
+ # The left-bank crown crosses the reflected sky above the bend.
+ put('island_tree_01', (-2.88, Y0-.08, -47.5), yaw=.8, tilt=(.07,.42), scale=1.26, origin='model', solid=True)
+-
+-# The left-bank crown breaks the sky reflected through the stone arch.
+-put('island_tree_01', (-2.98, Y0-.08, -39.5), yaw=-0.42, tilt=(.07,0.38), scale=1.14, origin='model', solid=True)
+--- a/blender/render_plates.py
++++ b/blender/render_plates.py
+@@ -596,8 +596,6 @@
+                 (first['focus'] + second['focus']) / 2)
+ 
+ STN['a0'] = approach_view(STN['hero'], STN['a1'])
+-if any(n.removesuffix('-right12') == 'a00' for n in WANT):
+-    STN['a00'] = approach_view(STN['hero'], STN['a0'])
+ for i_, b_ in enumerate((0, 0.12, 0.29, 0.45, 0.62, 0.81, 1.0)): STN['b%d' % i_] = pose(1, b_, 0)
+ for i_, c_ in enumerate((0.3, 0.5, 0.7, 1.0) if PORT else (0.5, 1.0)): STN['c%d' % (i_ + 1)] = pose(1, 1, c_)
+ STN['prow'] = pose(1, 0.45, 0)   # 鏡頭自己的船頭：單獨一張去背圖，網頁端貼在畫面下緣
+@@ -757,8 +755,7 @@
+     for q_ in PROW_PARTS:
+         if PROW: q_.location = (s['pos'][0] + lerp(0.5, 0.2, PORT), -(s['pos'][2] - 0.7), -0.42 - 0.14 * PORT - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
+         else: q_.location = (0, -40, -30)
+-    separate_prow_lights = PROW and os.environ.get('PROW_LIGHTS') == '1'
+-    so2.hide_render = PROW and not separate_prow_lights
++    so2.hide_render = PROW   # 船頭那張只存一張合成好的（破曉前的光）：日出那盞不算進去
+     for g_ in LG: CFO[g_].file_name = '_%s-%s-' % (DEVICE, name)
+     for o_ in bpy.data.objects:
+         if o_.type == 'MESH' and o_ not in PROW_PARTS: o_.visible_camera = not PROW   # 船頭那張：其餘的東西照樣打光、但不入鏡
+@@ -770,13 +767,8 @@
+     def _exr(pth):
+         im_ = bpy.data.images.load(pth); q_ = np.empty(RW * RH * 4, dtype=np.float32); im_.pixels.foreach_get(q_); bpy.data.images.remove(im_); return np.maximum(q_.reshape(RH, RW, 4)[::-1, :, :3], 0).copy()
+     LAY = {}
+-    if not PROW or separate_prow_lights:
++    if not PROW:   # 預設的那張（破曉前）＝天光＋提燈＋紙窗三層降噪後相加；日出那層預設不開
+         LAY = {g_: _exr(os.path.join(POUT, '_%s-%s-%s.exr' % (DEVICE, name, g_))) for g_ in LG}
+-        if separate_prow_lights:
+-            # Cycles combines transparent object edges against black. Store straight
+-            # radiance for the browser, which applies coverage after mixing the lights.
+-            coverage = np.maximum(al[..., None], 0.004)
+-            LAY = {g: np.where(al[..., None] > 0.004, v / coverage, 0.0) for g, v in LAY.items()}
+         a = LAY['sky'] + LAY['lan'] + LAY['win']
+     lum = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+     if not EXPO: EXPO = float(os.environ.get('AUTO', 0.05)) / max(float(np.percentile(lum, 55)), 1e-6); print('auto exposure', EXPO)
+@@ -793,8 +785,7 @@
+         return x + gl * float(os.environ.get('BLOOM', 0.5))
+     x = bloomed(a * EXPO)
+     for g_ in LAY:
+-        if not PROW:
+-            _I.fromarray((np.clip(enc_layer(bloomed(LAY[g_] * EXPO)), 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(POUT, '%s-%s-%s.jpg' % (DEVICE, name, g_)), quality=int(os.environ.get('JPGQL', 88 if g_ == 'sky' else 84)), subsampling=0)
++        _I.fromarray((np.clip(enc_layer(bloomed(LAY[g_] * EXPO)), 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(POUT, '%s-%s-%s.jpg' % (DEVICE, name, g_)), quality=int(os.environ.get('JPGQL', 88 if g_ == 'sky' else 84)), subsampling=0)
+         if os.environ.get('KEEP_EXR', '0') != '1': os.remove(os.path.join(POUT, '_%s-%s-%s.exr' % (DEVICE, name, g_)))
+     c = film(x); l = c @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+     c = l[..., None] * 0.08 + c * 0.92
+@@ -806,9 +797,6 @@
+         ys, xs = np.where(al > 0.004); x0_, x1_, y0_, y1_ = max(xs.min() - 4, 0), min(xs.max() + 5, RW), max(ys.min() - 4, 0), RH
+         Image.fromarray(np.dstack([c8, (np.clip(al, 0, 1) * 255 + 0.5).astype(np.uint8)])[y0_:y1_, x0_:x1_]).save(os.path.join(POUT, '%s-prow.png' % DEVICE), optimize=True)
+         meta['prow'] = dict(box=[round(x0_ / RW, 5), round(y0_ / RH, 5), round(x1_ / RW, 5), round(y1_ / RH, 5)], tan=round(math.tan(math.radians(s['fov']) / 2) * OV, 5), aspect=round(RW / RH, 5))
+-        if separate_prow_lights:
+-            from prow_lights import save_prow_lights
+-            save_prow_lights(POUT, DEVICE, meta['prow'], LG, LAY, al, (x0_, y0_, x1_, y1_), EXPO)
+     else:
+         Image.fromarray(c8).save(os.path.join(POUT, '%s-%s.jpg' % (DEVICE, name)), quality=int(os.environ.get('JPGQ', 86)), subsampling=0)
+         gw_, gh_, th_ = aux(s, name)
+@@ -817,8 +805,6 @@
+     meta['boat'].update(waterline=waterline(), mooringPosts=MOORING_POSTS, portLamps=PORT_LAMPS)
+     record = meta['prow'] if PROW else meta['stations'][name]
+     record.update(w=RW, h=RH, spp=RSPP, sceneRevision=SCENE_REVISION)
+-    if name == 'a00':
+-        record.update(between=['hero', 'a0'], parentSceneRevision=SCENE_REVISION)
+     if right_view:
+         record.update(path=False, sideOf=base_name)
+     meta['cameraNames'] = sorted(STN)

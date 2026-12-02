@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>霧舟庵裝置實測</title>
+<style>
+:root{color-scheme:dark}body{font:17px/1.7 system-ui,sans-serif;background:#19181b;color:#f2e9dd;margin:0;padding:clamp(24px,7vw,90px)}main{max-width:30em;margin:4vh auto}h1{font:normal 2rem/1.3 Georgia,serif}label{display:block;margin:1.2em 0 .35em}select,button{box-sizing:border-box;font:inherit;min-height:44px;border-radius:6px;padding:.35em .75em}button{display:block;margin-top:1.5em;background:#ffb46b;color:#231b19;border:0;font-weight:bold}select{width:100%}
+</style>
+<main><h1>霧舟庵裝置實測</h1>
+<p>開啟完整網站，記錄首幕與光層的就緒時間，再自動沿運河往返，每趟 36 秒。請讓這個分頁保持在前景。完成後可把結果存成 JSON。</p>
+<form action="/" method="get"><input type="hidden" name="device-check" value="1">
+<label for="device-kind">你使用的裝置</label><select id="device-kind" name="device">
+<option value="unspecified">未註記</option><option value="phone">實體手機</option><option value="tablet">實體平板</option><option value="desktop">桌面電腦</option><option value="emulator">瀏覽器模擬手機</option></select>
+<label for="check-laps">巡覽時間</label><select id="check-laps" name="laps"><option value="3">3 趟，約 2 分鐘</option><option value="20">20 趟，約 12 分鐘</option></select>
+<label for="check-camera">攝影機</label><select id="check-camera" name="camera"><option value="center">原機位</option><option value="right">全程右移 12 公分</option></select>
+<button type="submit">開始測量</button></form></main></html>

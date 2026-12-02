@@ -1,6 +1,9 @@
 # 離線底圖：由 build_street.py 在 MODE=plates 時於幾何建好之後 exec（共用它的全域：P、MATS、WILLOW、pack、lin…）
 # 同一份幾何，改用掃描的 PBR 材質（ambientCG，CC0）＋ Cycles 完整算圖：體積霧、景深、真的反射水面。
 # 用法：MODE=plates DEVICE=desk|m390 STATIONS=hero,t0,... RES=1920x1200 RSPP=160 python3 blender/build_street.py
+from render_revision import scene_revision
+
+SCENE_REVISION = scene_revision(os.environ)
 TEX = os.environ.get('TEX_DIR') or os.path.join(ROOT, 'blender', 'textures', 'cache', 'tex')   # 先跑 blender/textures/fetch.py
 DEVICE = os.environ.get('DEVICE', 'desk'); PORT = 1.0 if DEVICE != 'desk' else 0.0
 RW, RH = [int(v) for v in os.environ.get('RES', '960x600' if not PORT else '540x1170').split('x')]
@@ -26,6 +29,46 @@ for p in P:
         a_ = np.array(p['pts'], dtype=float); SPANS.append((1 if a_[:, 0].mean() > 0 else -1, float(a_[:, 2].max()), float(a_[:, 2].min())))
 MODELS_ON = os.environ.get('MODELS', '1') == '1'
 P[:] = [p for p in P if not _drop(p) and not (MODELS_ON and p['mat'] in ('stone_block', 'bark'))]
+# Across the bend, two real machiya present different faces to the camera.
+# Model each using the existing facade, window, eave and tile proportions.
+def bend_house(cx, cz, width, yaw, seed):
+    original_states = [source.getstate() for source in (R, RX, RC)]
+    old_atlas, old_zone, old_set, old_variation, old_tone = ATL[0], ZONE[0], SET[0], VAR[0], CUR['tone']
+    ATL[0], ZONE[0] = 1, 0.35
+    ca, sa = math.cos(yaw), math.sin(yaw)
+    def local(x,y,z):
+        return (cx + ca*x + sa*z, y, cz - sa*x + ca*z)
+    def world(pt):
+        return local(pt[0]-FX,pt[1],pt[2]+54)
+    p0, g0, l0, h0 = len(P), len(GLOWS), len(LAMPS), len(HOUSES)
+    for i, source in enumerate((R, RX, RC)):
+        source.seed(seed+37*i)
+    house(1, -54, width, True)
+    for patch in P[p0:]:
+        patch['pts']=[world(v) for v in patch['pts']]
+    for i in range(g0,len(GLOWS)):
+        old=GLOWS[i]
+        GLOWS[i]=[*world(old[:3]),*old[3:]]
+    for i in range(l0,len(LAMPS)):
+        pt, size, power = LAMPS[i]
+        LAMPS[i]=(world(pt),size,power)
+    del HOUSES[h0:]
+    # Front quay face, its wet return and a walkable top. The open slot between
+    # the two foundations lets the sightline continue around the corner.
+    a,b=-width/2-.14,width/2+.14
+    front, rear = -.64, 3.7
+    quad(local(front,-.10,a),local(front,-.10,b),local(front,Y0,b),local(front,Y0,a),'stone_wall')
+    for edge in (a,b):
+        quad(local(front,-.10,edge),local(rear,-.10,edge),local(rear,Y0,edge),local(front,Y0,edge),'stone_wall')
+    quad(local(front,Y0,a),local(front,Y0,b),local(rear,Y0,b),local(rear,Y0,a),'stone_pave')
+    bar(local(front,Y0+.015,a),local(front,Y0+.015,b),.14,.09,'stone_cope')
+    for generator, state in zip((R, RX, RC), original_states):
+        generator.setstate(state)
+    ATL[0], ZONE[0], SET[0], VAR[0], CUR['tone'] = old_atlas, old_zone, old_set, old_variation, old_tone
+
+bend_house(-3.95,-54.8,5.3,1.96,912)
+bend_house(2.82,-58.9,5.6,1.22,270)
+
 MATS['stone_canal'] = MATS['stone_block']
 # 門前的雜物：酒樽、梯子、水甕、木箱、竹帚、收起的傘、落水管——每戶不一樣，街面才不像同一個模組複製出來的
 def street_props():
@@ -135,7 +178,7 @@ PBR = {
     'stone_vous': ('Rock032', 1.0, 0, (1.12, 1.1, 1.06), 1.0, 1.0, 1, 0.8), 'stone_soffit': ('Rock020', 1.6, 0, (0.6, 0.62, 0.6), 1.0, 1.0, 1, 0.8),
     'stone_pave': ('PavingStones002', 1.6, 0, (0.72, 0.72, 0.74), 0.9, 1.0, 0, 0.8), 'stone_bridge': ('Rock032', 1.4, 0, (0.8, 0.8, 0.82), 1.0, 1.0, 0, 1.0),
     'bark': ('Bark001', 0.22, 0, (0.5, 0.47, 0.44), 1.0, 1.2, 0, 0.6), 'pot': ('Rock002', 0.4, 0, (0.4, 0.33, 0.3), 0.8, 0.6, 0, 1.0),
-    'boat_hull': ('wood_planks_dirt', 1.6, 1, (0.8, 0.78, 0.76), 0.9, 1.0, 2, 0.9), 'boat_in': ('Planks024A', 1.1, 1, (0.95, 0.9, 0.84), 1.0, 1.0, 0, 1.0),
+    'boat_hull': ('wood_planks_dirt', 1.6, 0, (0.8, 0.78, 0.76), 0.9, 1.0, 2, 0.9), 'boat_in': ('Planks024A', 1.1, 1, (0.95, 0.9, 0.84), 1.0, 1.0, 0, 1.0),
     'boat_deck': ('Planks027B', 0.9, 1, (0.72, 0.66, 0.58), 1.0, 1.0, 0, 0.8), 'boat_rail': ('Wood016', 0.8, 1, (0.6, 0.54, 0.48), 1.0, 0.8, 0, 0.8),
     'boat_cap': ('Wood016', 0.8, 1, (0.7, 0.65, 0.6), 1.0, 0.8, 0, 0.8), 'boat_roof': ('japanese_cedar_bark', 1.0, 1, (0.8, 0.78, 0.76), 1.0, 1.2, 0, 0.7),
     'straw': ('Planks027B', 0.45, 1, (0.62, 0.52, 0.34), 1.0, 1.2, 0, 0.7),
@@ -428,8 +471,44 @@ wn2 = WN.new('ShaderNodeTexNoise'); wn2.inputs['Scale'].default_value = 19.0; wn
 wa1 = WN.new('ShaderNodeMath'); wa1.operation = 'MULTIPLY_ADD'; wa1.inputs[1].default_value = 2.2; WL.new(wn0.outputs[0], wa1.inputs[0]); WL.new(wn1.outputs[0], wa1.inputs[2])
 wa2 = WN.new('ShaderNodeMath'); wa2.operation = 'MULTIPLY_ADD'; wa2.inputs[1].default_value = 0.16; WL.new(wn2.outputs[0], wa2.inputs[0]); WL.new(wa1.outputs[0], wa2.inputs[2])
 wbp = WN.new('ShaderNodeBump'); wbp.inputs['Strength'].default_value = float(os.environ.get('WAVE', 0.09)); wbp.inputs['Distance'].default_value = 0.02; WL.new(wa2.outputs[0], wbp.inputs['Height']); WL.new(wbp.outputs[0], wb.inputs['Normal'])
+# Sheltered water on either bank and in the foreground stays calm. A narrow
+# breeze issues from the arch into the open channel; its footprint is in metres.
+wind_center = WN.new('ShaderNodeVectorMath')
+wind_center.operation = 'SUBTRACT'
+wind_center.inputs[1].default_value = (-0.55, 26.2, 0.0)
+WL.new(wg.outputs['Position'], wind_center.inputs[0])
+wind_axes = WN.new('ShaderNodeVectorMath')
+wind_axes.operation = 'MULTIPLY'
+wind_axes.inputs[1].default_value = (1 / 1.6, 1 / 6.0, 0)
+WL.new(wind_center.outputs[0], wind_axes.inputs[0])
+radius = WN.new('ShaderNodeVectorMath')
+radius.operation = 'LENGTH'
+WL.new(wind_axes.outputs[0], radius.inputs[0])
+reach = WN.new('ShaderNodeMapRange')
+reach.interpolation_type = 'SMOOTHERSTEP'
+reach.inputs['From Min'].default_value = 0.10
+reach.inputs['From Max'].default_value = 1.10
+reach.inputs['To Min'].default_value = 1.0
+reach.inputs['To Max'].default_value = 0.0
+WL.new(radius.outputs['Value'], reach.inputs['Value'])
+rough_patch = WN.new('ShaderNodeTexNoise')
+rough_patch.inputs['Scale'].default_value = 0.82
+rough_patch.inputs['Detail'].default_value = 1.8
+WL.new(wmp2.outputs[0], rough_patch.inputs['Vector'])
+gust = WN.new('ShaderNodeMath')
+gust.operation = 'MULTIPLY'
+WL.new(reach.outputs[0], gust.inputs[0])
+WL.new(rough_patch.outputs['Fac'], gust.inputs[1])
+rough = WN.new('ShaderNodeMath'); rough.operation = 'MULTIPLY_ADD'
+rough.inputs[1].default_value = 0.105
+rough.inputs[2].default_value = wb.inputs['Roughness'].default_value
+WL.new(gust.outputs[0], rough.inputs[0]); WL.new(rough.outputs[0], wb.inputs['Roughness'])
+breeze = WN.new('ShaderNodeMath'); breeze.operation = 'MULTIPLY_ADD'
+breeze.inputs[1].default_value = 0.34
+breeze.inputs[2].default_value = wbp.inputs['Strength'].default_value
+WL.new(gust.outputs[0], breeze.inputs[0]); WL.new(breeze.outputs[0], wbp.inputs['Strength'])
 wat.data.materials.append(wm_)
-bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 31, 5.0)); fog = bpy.context.active_object; fog.name = 'fog'; fog.scale = (CANAL * 2 + 12, 100, 10)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 31, 4.94)); fog = bpy.context.active_object; fog.name = 'fog'; fog.scale = (CANAL * 2 + 12, 100, 10.12)
 fm = bpy.data.materials.new('fog'); fm.use_nodes = True; FN = fm.node_tree.nodes; FL = fm.node_tree.links
 for n in list(FN):
     if n.type != 'OUTPUT_MATERIAL': FN.remove(n)
@@ -449,7 +528,19 @@ lo_ = fmul(fexp(1 / 0.45), fnoise(0.35, 0.15, 1.9), FOGD * float(os.environ.get(
 hi_ = fmul(fexp(1 / 4.0), fnoise(0.12, 0.6, 1.4), FOGD * 1.1)
 dd = FN.new('ShaderNodeMath'); dd.operation = 'ADD'; FL.new(lo_, dd.inputs[0]); FL.new(hi_, dd.inputs[1])
 dd2 = FN.new('ShaderNodeMath'); dd2.operation = 'ADD'; dd2.inputs[1].default_value = FOGD * 0.15; FL.new(dd.outputs[0], dd2.inputs[0]); dd = dd2
-FL.new(dd.outputs[0], vs.inputs['Density']); FL.new(vs.outputs[0], fo.inputs['Volume']); fog.data.materials.append(fm)
+# A thinning bank of mist past the bridge separates the far towpath from the roofs.
+depth = FN.new('ShaderNodeMapRange')
+depth.interpolation_type = 'SMOOTHERSTEP'
+depth.inputs['From Min'].default_value = 22.0
+depth.inputs['From Max'].default_value = 43.0
+depth.inputs['To Max'].default_value = 0.62
+depth.inputs['To Min'].default_value = 1.0
+FL.new(sp.outputs['Y'], depth.inputs['Value'])
+layered = FN.new('ShaderNodeMath')
+layered.operation = 'MULTIPLY'
+FL.new(dd.outputs[0], layered.inputs[0])
+FL.new(depth.outputs[0], layered.inputs[1])
+FL.new(layered.outputs[0], vs.inputs['Density']); FL.new(vs.outputs[0], fo.inputs['Volume']); fog.data.materials.append(fm)
 
 sc = bpy.context.scene
 w = bpy.data.worlds.new('dawn'); sc.world = w; w.use_nodes = True
@@ -457,7 +548,17 @@ bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); NW = w.node_t
 # 天空：一張陰天的實拍全景（ambientCG，CC0）當雲的形狀，調成破曉前的藍；運河遠端低處留一塊暖的曙光
 tcw = NW.new('ShaderNodeTexCoord'); spw = NW.new('ShaderNodeSeparateXYZ'); LW.new(tcw.outputs['Generated'], spw.inputs[0])
 mpw = NW.new('ShaderNodeMapping'); mpw.inputs['Rotation'].default_value = (0, 0, math.radians(float(os.environ.get('SKYROT', 180)))); LW.new(tcw.outputs['Generated'], mpw.inputs[0])
-env = NW.new('ShaderNodeTexEnvironment'); env.image = bpy.data.images.load(os.environ.get('HDRI', os.path.join(os.path.dirname(TEX), 'hdri', 'Day027.exr'))); LW.new(mpw.outputs[0], env.inputs[0])
+env = NW.new('ShaderNodeTexEnvironment')
+env.image = bpy.data.images.load(os.environ.get('HDRI', os.path.join(os.path.dirname(TEX), 'hdri', 'Day027.exr')))
+# 取實拍全景稍高的雲層，避開橋後地平線原本拍到的看台。
+sky_dir = NW.new('ShaderNodeVectorMath')
+sky_dir.operation = 'ADD'
+sky_dir.inputs[1].default_value = (0.0, 0.0, 0.32)
+LW.new(mpw.outputs[0], sky_dir.inputs[0])
+sky_unit = NW.new('ShaderNodeVectorMath')
+sky_unit.operation = 'NORMALIZE'
+LW.new(sky_dir.outputs[0], sky_unit.inputs[0])
+LW.new(sky_unit.outputs[0], env.inputs[0])
 mry = NW.new('ShaderNodeMapRange'); mry.inputs['From Min'].default_value = -0.2; mry.inputs['From Max'].default_value = 1.0; LW.new(spw.outputs['Y'], mry.inputs['Value'])
 pwy = NW.new('ShaderNodeMath'); pwy.operation = 'POWER'; pwy.inputs[1].default_value = 2.5; LW.new(mry.outputs[0], pwy.inputs[0])
 mrz = NW.new('ShaderNodeMapRange'); mrz.inputs['From Min'].default_value = 0.0; mrz.inputs['From Max'].default_value = 0.6; mrz.inputs['To Min'].default_value = 1.0; mrz.inputs['To Max'].default_value = 0.0; LW.new(spw.outputs['Z'], mrz.inputs['Value'])
@@ -486,6 +587,17 @@ def pose(a_, b, c_, p=PORT):   # 與網頁端 computePose 同一組公式
     return dict(pos=pos, tgt=tgt, fov=fov, focus=focus, a=a_, b=b, c=c_, pa=smooth_(min(1, max(0, a_ * 1.3 - 0.15))))
 def view(pos, tgt, fov, focus): return dict(pos=tuple(pos), tgt=tuple(tgt), fov=fov, focus=focus, a=0, b=0, c=0, pa=0)
 STN = dict(hero=pose(0, 0, 0), a1=pose(0.55, 0, 0))
+# The near boat uncovers parts of the bank between hero and a1. Render the
+# actual halfway viewpoint along the same camera path to supply those surfaces.
+def approach_view(first, second):
+    def halfway(key):
+        return tuple((x + y) / 2 for x, y in zip(first[key], second[key]))
+    return view(halfway('pos'), halfway('tgt'), (first['fov'] + second['fov']) / 2,
+                (first['focus'] + second['focus']) / 2)
+
+STN['a0'] = approach_view(STN['hero'], STN['a1'])
+if any(n.removesuffix('-right12') == 'a00' for n in WANT):
+    STN['a00'] = approach_view(STN['hero'], STN['a0'])
 for i_, b_ in enumerate((0, 0.12, 0.29, 0.45, 0.62, 0.81, 1.0)): STN['b%d' % i_] = pose(1, b_, 0)
 for i_, c_ in enumerate((0.3, 0.5, 0.7, 1.0) if PORT else (0.5, 1.0)): STN['c%d' % (i_ + 1)] = pose(1, 1, c_)
 STN['prow'] = pose(1, 0.45, 0)   # 鏡頭自己的船頭：單獨一張去背圖，網頁端貼在畫面下緣
@@ -606,6 +718,9 @@ for k_, v_ in (('volume_step_rate', 2.0), ('volume_max_steps', 256)):
     try: setattr(sc.cycles, k_, v_)
     except Exception: pass
 sc.render.threads_mode = 'AUTO'
+if os.environ.get('CYCLES_THREADS'):
+    sc.render.threads_mode = 'FIXED'
+    sc.render.threads = int(os.environ['CYCLES_THREADS'])
 try: sc.cycles.use_light_tree = True
 except Exception: pass
 sc.render.resolution_x = RW; sc.render.resolution_y = RH; sc.render.resolution_percentage = 100
@@ -621,9 +736,20 @@ def blur(a, r):   # 可分離的高斯模糊（泛光用）
 meta = {}
 mpath = os.path.join(POUT, 'plates-%s.json' % DEVICE)
 if os.path.exists(mpath): meta = json.load(open(mpath))
+layer_stations = {
+    name for name, record in meta.get('stations', {}).items()
+    if all(os.path.isfile(os.path.join(POUT, record.get('bundle', ''), f'{DEVICE}-{name}-{group}.jpg')) for group in LG)
+}
 EXPO = float(os.environ.get('EXPOSURE', 0)) or meta.get('exposure', 0)
 for name in WANT:
-    s = STN[name]; t0_ = time.time()
+    right_view = name.endswith('-right12')
+    base_name = name.removesuffix('-right12')
+    s = STN[base_name]; t0_ = time.time()
+    if right_view:
+        x, y, z = s['pos']
+        tx, _, tz = s['tgt']
+        span = math.hypot(z - tz, tx - x)
+        s = dict(s, pos=(x + 0.12 * (z - tz) / span, y, z + 0.12 * (tx - x) / span))
     co.location = (s['pos'][0], -s['pos'][2], s['pos'][1])
     d = Vector((s['tgt'][0] - s['pos'][0], -(s['tgt'][2] - s['pos'][2]), s['tgt'][1] - s['pos'][1])); co.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.lens = 12.0 / (math.tan(math.radians(s['fov']) / 2) * OV); cam.dof.focus_distance = s['focus']; PROW = name == 'prow'
@@ -631,7 +757,8 @@ for name in WANT:
     for q_ in PROW_PARTS:
         if PROW: q_.location = (s['pos'][0] + lerp(0.5, 0.2, PORT), -(s['pos'][2] - 0.7), -0.42 - 0.14 * PORT - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
         else: q_.location = (0, -40, -30)
-    so2.hide_render = PROW   # 船頭那張只存一張合成好的（破曉前的光）：日出那盞不算進去
+    separate_prow_lights = PROW and os.environ.get('PROW_LIGHTS') == '1'
+    so2.hide_render = PROW and not separate_prow_lights
     for g_ in LG: CFO[g_].file_name = '_%s-%s-' % (DEVICE, name)
     for o_ in bpy.data.objects:
         if o_.type == 'MESH' and o_ not in PROW_PARTS: o_.visible_camera = not PROW   # 船頭那張：其餘的東西照樣打光、但不入鏡
@@ -643,20 +770,31 @@ for name in WANT:
     def _exr(pth):
         im_ = bpy.data.images.load(pth); q_ = np.empty(RW * RH * 4, dtype=np.float32); im_.pixels.foreach_get(q_); bpy.data.images.remove(im_); return np.maximum(q_.reshape(RH, RW, 4)[::-1, :, :3], 0).copy()
     LAY = {}
-    if not PROW:   # 預設的那張（破曉前）＝天光＋提燈＋紙窗三層降噪後相加；日出那層預設不開
+    if not PROW or separate_prow_lights:
         LAY = {g_: _exr(os.path.join(POUT, '_%s-%s-%s.exr' % (DEVICE, name, g_))) for g_ in LG}
+        if separate_prow_lights:
+            # Cycles combines transparent object edges against black. Store straight
+            # radiance for the browser, which applies coverage after mixing the lights.
+            coverage = np.maximum(al[..., None], 0.004)
+            LAY = {g: np.where(al[..., None] > 0.004, v / coverage, 0.0) for g, v in LAY.items()}
         a = LAY['sky'] + LAY['lan'] + LAY['win']
     lum = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
     if not EXPO: EXPO = float(os.environ.get('AUTO', 0.05)) / max(float(np.percentile(lum, 55)), 1e-6); print('auto exposure', EXPO)
     from PIL import Image as _I
     def bloomed(x):
-        br = np.maximum(x - 0.5, 0) * np.clip((x - 0.5) / 0.5, 0, 1); sm = br.reshape(RH // 4, 4, RW // 4, 4, 3).mean((1, 3))   # 亮的燈與窗在霧裡暈開
+        br = np.maximum(x - 0.5, 0) * np.clip((x - 0.5) / 0.5, 0, 1)
+        pad_y, pad_x = -RH % 4, -RW % 4
+        if pad_y or pad_x:
+            br = np.pad(br, ((0, pad_y), (0, pad_x), (0, 0)), mode='edge')
+        height, width = br.shape[:2]
+        sm = br.reshape(height // 4, 4, width // 4, 4, 3).mean((1, 3))
         glow = 0.45 * blur(sm, 3) + 0.35 * blur(sm, 10) + 0.2 * blur(sm, 28)
-        gl = np.dstack([np.asarray(_I.fromarray(np.ascontiguousarray(glow[:, :, k_]).astype(np.float32), 'F').resize((RW, RH), _I.BILINEAR)) for k_ in range(3)])
+        gl = np.dstack([np.asarray(_I.fromarray(np.ascontiguousarray(glow[:, :, k_]).astype(np.float32), 'F').resize((width, height), _I.BILINEAR))[:RH, :RW] for k_ in range(3)])
         return x + gl * float(os.environ.get('BLOOM', 0.5))
     x = bloomed(a * EXPO)
     for g_ in LAY:
-        _I.fromarray((np.clip(enc_layer(bloomed(LAY[g_] * EXPO)), 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(POUT, '%s-%s-%s.jpg' % (DEVICE, name, g_)), quality=int(os.environ.get('JPGQL', 88 if g_ == 'sky' else 84)), subsampling=0)
+        if not PROW:
+            _I.fromarray((np.clip(enc_layer(bloomed(LAY[g_] * EXPO)), 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(POUT, '%s-%s-%s.jpg' % (DEVICE, name, g_)), quality=int(os.environ.get('JPGQL', 88 if g_ == 'sky' else 84)), subsampling=0)
         if os.environ.get('KEEP_EXR', '0') != '1': os.remove(os.path.join(POUT, '_%s-%s-%s.exr' % (DEVICE, name, g_)))
     c = film(x); l = c @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
     c = l[..., None] * 0.08 + c * 0.92
@@ -668,11 +806,26 @@ for name in WANT:
         ys, xs = np.where(al > 0.004); x0_, x1_, y0_, y1_ = max(xs.min() - 4, 0), min(xs.max() + 5, RW), max(ys.min() - 4, 0), RH
         Image.fromarray(np.dstack([c8, (np.clip(al, 0, 1) * 255 + 0.5).astype(np.uint8)])[y0_:y1_, x0_:x1_]).save(os.path.join(POUT, '%s-prow.png' % DEVICE), optimize=True)
         meta['prow'] = dict(box=[round(x0_ / RW, 5), round(y0_ / RH, 5), round(x1_ / RW, 5), round(y1_ / RH, 5)], tan=round(math.tan(math.radians(s['fov']) / 2) * OV, 5), aspect=round(RW / RH, 5))
+        if separate_prow_lights:
+            from prow_lights import save_prow_lights
+            save_prow_lights(POUT, DEVICE, meta['prow'], LG, LAY, al, (x0_, y0_, x1_, y1_), EXPO)
     else:
         Image.fromarray(c8).save(os.path.join(POUT, '%s-%s.jpg' % (DEVICE, name)), quality=int(os.environ.get('JPGQ', 86)), subsampling=0)
         gw_, gh_, th_ = aux(s, name)
         meta.setdefault('stations', {})[name] = dict(pos=[round(v, 4) for v in s['pos']], tgt=[round(v, 4) for v in s['tgt']], fov=round(s['fov'], 3), focus=round(s['focus'], 2), tan=round(th_, 5), aspect=round(RW / RH, 5), grid=[gw_, gh_], path=name[0] in 'habc' and name not in ('boat',), w=RW, h=RH)
     meta['layers'] = list(LG); meta['exposure'] = EXPO; meta['boat'] = dict(bow=[round(float(v), 3) for v in bw((0, 0, -BL / 2 * 0.8))], stern=[round(float(v), 3) for v in bw((0, 0, BL / 2 * 0.8))])
-    json.dump(meta, open(mpath, 'w'), separators=(',', ':'))
+    meta['boat'].update(waterline=waterline(), mooringPosts=MOORING_POSTS, portLamps=PORT_LAMPS)
+    record = meta['prow'] if PROW else meta['stations'][name]
+    record.update(w=RW, h=RH, spp=RSPP, sceneRevision=SCENE_REVISION)
+    if name == 'a00':
+        record.update(between=['hero', 'a0'], parentSceneRevision=SCENE_REVISION)
+    if right_view:
+        record.update(path=False, sideOf=base_name)
+    meta['cameraNames'] = sorted(STN)
+    if not PROW: layer_stations.add(name)
+    meta['layerStations'] = sorted(layer_stations)
+    with open(mpath + '.tmp', 'w') as manifest:
+        json.dump(meta, manifest, separators=(',', ':'))
+    os.replace(mpath + '.tmp', mpath)
     print('rendered', name, RW, RH, RSPP, 'spp', round(time.time() - t0_, 1), 's', 'median', float(np.median(lum)), 'p99', float(np.percentile(lum, 99)))
 print('plates done', round(time.time() - T0, 1), 's')

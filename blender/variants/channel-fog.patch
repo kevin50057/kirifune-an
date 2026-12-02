@@ -1,0 +1,50 @@
+--- a/blender/render_plates.py
++++ b/blender/render_plates.py
+@@ -546,7 +546,46 @@
+ layered.operation = 'MULTIPLY'
+ FL.new(dd.outputs[0], layered.inputs[0])
+ FL.new(depth.outputs[0], layered.inputs[1])
+-FL.new(layered.outputs[0], vs.inputs['Density']); FL.new(vs.outputs[0], fo.inputs['Volume']); fog.data.materials.append(fm)
++def channel_fog(base_density):
++    # Air mixed through the arch is drier than the sheltered towpaths. The
++    # channel meanders with the bend and merges into the far bank of mist.
++    position = geo.outputs['Position']
++    along = sp.outputs['Y']
++    def fade(socket, near, far, first, last):
++        node = FN.new('ShaderNodeMapRange')
++        node.interpolation_type = 'SMOOTHERSTEP'
++        for name, value in [('From Min', near), ('From Max', far), ('To Min', first), ('To Max', last)]:
++            node.inputs[name].default_value = value
++        FL.new(socket, node.inputs['Value'])
++        return node.outputs['Result']
++    def math_value(operation, *values):
++        node = FN.new('ShaderNodeMath')
++        node.operation = operation
++        for index, value in enumerate(values):
++            if isinstance(value, (int, float)):
++                node.inputs[index].default_value = value
++            else:
++                FL.new(value, node.inputs[index])
++        return node.outputs[0]
++    stretch = math_value('MULTIPLY', fade(along, 9, 19, 0, 1), fade(along, 55, 73, 1, 0))
++    stretch = math_value('MULTIPLY', stretch, fade(sp.outputs['Z'], 1.15, 3.5, 1, 0))
++    coords = FN.new('ShaderNodeVectorMath')
++    coords.operation = 'MULTIPLY'
++    coords.inputs[1].default_value = (.30, .095, .34)
++    FL.new(position, coords.inputs[0])
++    eddies = FN.new('ShaderNodeTexNoise')
++    eddies.inputs['Scale'].default_value = 1
++    eddies.inputs['Detail'].default_value = 1.7
++    FL.new(coords.outputs[0], eddies.inputs['Vector'])
++    offset = math_value('MULTIPLY', math_value('SUBTRACT', eddies.outputs['Fac'], .5), 2.65)
++    turn = math_value('MULTIPLY', math_value('SINE', math_value('MULTIPLY', along, .135)), .67)
++    across = math_value('SUBTRACT', sp.outputs['X'], math_value('ADD', offset, turn))
++    middle = fade(math_value('ABSOLUTE', across), .55, 3.35, 1, 0)
++    mixing = math_value('MULTIPLY', math_value('MULTIPLY', middle, stretch), .52)
++    return math_value('MULTIPLY', base_density, math_value('SUBTRACT', 1, mixing))
++
++FL.new(channel_fog(layered.outputs[0]), vs.inputs['Density'])
++FL.new(vs.outputs[0], fo.inputs['Volume']); fog.data.materials.append(fm)
+ 
+ sc = bpy.context.scene
+ w = bpy.data.worlds.new('dawn'); sc.world = w; w.use_nodes = True

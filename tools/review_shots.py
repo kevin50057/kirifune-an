@@ -1,20 +1,21 @@
-import asyncio, json
+import asyncio, os
+from pathlib import Path
 from playwright.async_api import async_playwright
 ARGS=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]
-URL="http://127.0.0.1:8765/index.html"
+URL=os.environ.get("SITE_URL", "http://127.0.0.1:8765/index.html")
 READY='window.__canal && document.querySelector("#canal").classList.contains("ready")'
 async def main():
+    Path("review").mkdir(exist_ok=True)
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
+        b = await p.chromium.launch(channel="chrome", args=ARGS)
         for name,w,h,dpr in (("desk",1440,900,1),("m390",390,844,2)):
             ctx=await b.new_context(viewport={"width":w,"height":h},device_scale_factor=dpr, locale="zh-TW"); await ctx.add_init_script("window.CANAL_QUALITY=\"high\""); pg=await ctx.new_page()
-            await pg.goto(URL); await pg.wait_for_function(READY,timeout=40000); await pg.wait_for_function("__canal.info().plates >= 11 && __canal.info().time > 4.2", timeout=300000)
+            await pg.goto(URL); await pg.wait_for_function(READY,timeout=40000); await pg.wait_for_function("__canal.info().station === 'hero' && __canal.info().time > 4.2", timeout=300000)
             try: await pg.wait_for_function("!__canal.light.on || __canal.light.relit>0", timeout=120000)
             except Exception: print("no-relight", name)
             await pg.wait_for_timeout(1500)
             await pg.screenshot(path=f"review/{name}-hero-ui.png")
             await pg.add_style_tag(content="main,header,footer,.sound,.dock{visibility:hidden!important}")
-            await pg.evaluate("removeEventListener('scroll',()=>{})")
             await pg.screenshot(path=f"review/{name}-hero-scene.png")
             if True:
                 for tag,prog in ((("pass-boat",{"a":1,"b":0.12,"c":0}),("mid-canal",{"a":1,"b":0.62,"c":0}),("bridge",{"a":1,"b":1,"c":1})) if name=="desk" else (("pass-boat",{"a":1,"b":0.12,"c":0}),("bridge",{"a":1,"b":1,"c":1}))):

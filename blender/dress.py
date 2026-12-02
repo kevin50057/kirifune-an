@@ -72,3 +72,12 @@ if BOATK:
     put('wicker_basket_01', tuple(bw((0.26, ty + 0.01, zA + 0.75))), yaw=by + 0.2)
 print('dress: occupied', {k: len(v) for k, v in occ.items()})
 print('dress: props', nprop, 'wall plants', nwall, 'objects', len(bpy.data.objects))
+
+# This crown projects into the water's reflection behind the opening in the stone arch.
+put('island_tree_01', (2.76, Y0 - 0.12, -41.8), yaw=0.20, tilt=(0.08, -0.39), scale=1.12, origin='model', solid=True)
+
+# The left-bank crown crosses the reflected sky above the bend.
+put('island_tree_01', (-2.88, Y0-.08, -47.5), yaw=.8, tilt=(.07,.42), scale=1.26, origin='model', solid=True)
+
+# The left-bank crown breaks the sky reflected through the stone arch.
+put('island_tree_01', (-2.98, Y0-.08, -39.5), yaw=-0.42, tilt=(.07,0.38), scale=1.14, origin='model', solid=True)

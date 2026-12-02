@@ -1,2 +1,4 @@
 node_modules/
 *.zip
+blender/*/cache/
+__pycache__/

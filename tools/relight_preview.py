@@ -1,7 +1,12 @@
 # 用四層底圖在離線端合出幾個時段，確認編碼解碼與網頁端的算式一致
-import sys, numpy as np
+import json, sys, numpy as np
+from pathlib import Path
 from PIL import Image
 d, dev, name, out = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+manifest = Path(d) / f'plates-{dev}.json'
+if manifest.exists():
+    station = json.loads(manifest.read_text()).get('stations', {}).get(name, {})
+    d = Path(d) / station.get('bundle', '')
 def dec(g):
     v = np.asarray(Image.open('%s/%s-%s-%s.jpg' % (d, dev, name, g)).convert('RGB'), dtype=np.float32) / 255
     t = v ** 2.2; return t / np.maximum(1 - t, 0.004)
@@ -15,10 +20,11 @@ def grade(x):
     tt = np.clip((l - 0.06) / 0.54, 0, 1); tt = tt * tt * (3 - 2 * tt)
     return np.clip(c * (np.array([0.88, 0.96, 1.1]) * (1 - tt[..., None]) + np.array([1.04, 1.0, 0.94]) * tt[..., None]), 0, 1)
 KEYS = [  # tod, sky(w,tint), sun, lan, win, expo
-    (0.00, 0.10, (0.75, 0.9, 1.25), 0.0, 1.15, 1.0, 1.3),
+    (0.00, 0.10, (0.75, 0.9, 1.25), 0.0, 1.05, 1.0, 1.15),
     (0.35, 1.00, (1.0, 1.0, 1.0), 0.0, 1.0, 1.0, 1.0),
-    (0.70, 2.30, (1.12, 0.98, 0.9), 0.55, 0.8, 0.6, 0.8),
-    (1.00, 3.60, (1.25, 1.0, 0.82), 1.5, 0.4, 0.2, 0.62),
+    (0.56, 1.78, (1.08, 0.99, 0.94), 0.0, 0.87, 0.74, 0.87),
+    (0.70, 2.30, (1.12, 0.98, 0.9), 0.9, 0.8, 0.6, 0.8),
+    (1.00, 3.60, (1.25, 1.0, 0.82), 2.6, 0.4, 0.2, 0.62),
 ]
 def at(t):
     for a, b in zip(KEYS, KEYS[1:]):

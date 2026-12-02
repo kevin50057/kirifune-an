@@ -1,9 +1,12 @@
 # 需要先在專案根目錄啟動：python3 -m http.server 8765
 import sys, json, asyncio, os
+from urllib.parse import urlsplit
 os.makedirs("out", exist_ok=True)
 from playwright.async_api import async_playwright
-URL = "http://127.0.0.1:8765/index.html"
-ARGS=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]
+URL = os.environ.get("SITE_URL", "http://127.0.0.1:8765/index.html")
+ARGS=["--no-sandbox"]
+if os.environ.get("CANAL_TEST_GPU", "software") == "software":
+    ARGS += ["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]
 SETTLE = "(()=>{const i=__canal.info(); if(!i.moving) return true; const b=i.leg; return __canal.speed<0.003 && (b<0.004||b>0.996)})()"
 async def settle(pg):   # 停下來之後鏡頭會靠到最近一站。軟體繪製每秒只有幾格，固定等幾秒它還在半路上：等它到了再截圖
     await pg.wait_for_timeout(800)
@@ -13,10 +16,19 @@ async def settle(pg):   # 停下來之後鏡頭會靠到最近一站。軟體繪
 async def run(b, name, w, h, dpr, reduced):
     ctx = await b.new_context(viewport={"width":w,"height":h}, device_scale_factor=dpr, locale="zh-TW", reduced_motion="reduce" if reduced else "no-preference", has_touch=(w<500))
     await ctx.add_init_script("window.CANAL_QUALITY=\"high\"")
-    pg = await ctx.new_page(); logs=[]
+    pg = await ctx.new_page(); logs=[]; failures=[]
     pg.set_default_timeout(180000)
-    pg.on("console", lambda m: logs.append(m.type+": "+m.text) if "GL Driver" not in m.text else None)
-    pg.on("pageerror", lambda e: logs.append("PAGEERROR: "+str(e)))
+    def console(message):
+        if message.type == "error":
+            failures.append(message.text)
+        elif "GL Driver" not in message.text:
+            logs.append(message.type + ": " + message.text)
+    def response(result):
+        if result.status >= 400 and urlsplit(result.url).netloc == urlsplit(URL).netloc:
+            failures.append(f"HTTP {result.status} {result.url}")
+    pg.on("console", console)
+    pg.on("pageerror", lambda e: failures.append("Page error: " + str(e)))
+    pg.on("response", response)
     await pg.goto(URL); await pg.wait_for_function("window.__canal && document.querySelector(\"#canal\").classList.contains(\"ready\")", timeout=30000); await pg.wait_for_function("__canal.info().moving ? __canal.info().time > 4.2 : true", timeout=300000); await pg.wait_for_timeout(1500)
     R={}
     R["idle"]=await pg.evaluate("__canal.probe()")
@@ -50,6 +62,12 @@ async def run(b, name, w, h, dpr, reduced):
     await pg.evaluate("document.querySelector('[data-room=asamoya]').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(800)
     await pg.click("[data-room=asamoya]"); await pg.wait_for_timeout(3000)
     R["roomPrefill"]=await pg.evaluate("document.querySelector('#f-room').value")
+    await pg.wait_for_function("document.querySelector('#reserve-tools').contains(document.querySelector('#dock'))")
+    assert await pg.evaluate("""() => {
+        const tools = document.querySelector('#dock').getBoundingClientRect();
+        const form = document.querySelector('#form').getBoundingClientRect();
+        return tools.bottom <= form.top || tools.right <= form.left;
+    }"""), 'Booking tools overlap the reservation form'
     R["reserveTop"]=await pg.evaluate("Math.round(document.querySelector('#reserve').getBoundingClientRect().top)")
     f0=await pg.evaluate("__canal.stats.frames")
     if not reduced: await pg.wait_for_function("f=>__canal.stats.frames>=f+2", arg=f0, timeout=120000)   # 減少動態時畫面是靜止的，不會有新的一格
@@ -86,21 +104,49 @@ async def run(b, name, w, h, dpr, reduced):
     # 光線與拆解：每顆鈕都要有反應
     D={}
     D["dockVisible"]=await pg.evaluate("!document.querySelector('#dock').hidden && getComputedStyle(document.querySelector('#dock')).display!=='none'")
-    try: await pg.wait_for_function("__canal.light.on && __canal.light.relit>0", timeout=60000)
-    except Exception: pass
+    hero_has_layers = await pg.evaluate("""async () => {
+        const response = await fetch('assets/plates/plates-' + __canal.info().set + '.json');
+        const manifest = await response.json();
+        return manifest.layerStations?.includes('hero') ?? Boolean(manifest.layers?.length);
+    }""")
+    if hero_has_layers:
+        await pg.wait_for_function("__canal.light.on && __canal.light.relit>0", timeout=60000)
     on = await pg.evaluate("__canal.light.on"); D["relight"]=on
-    setr = "v=>{const r=document.querySelector('#tod-range');r.value=v;r.dispatchEvent(new Event('input',{bubbles:true}))}"
+    setr = """async value => {
+        const slider = document.querySelector('#tod-range');
+        slider.value = value;
+        slider.dispatchEvent(new Event('input', {bubbles: true}));
+        await new Promise(requestAnimationFrame);
+        return __canal.light.tod;
+    }"""
     if on:
         await pg.wait_for_timeout(400); await pg.click("#tod-btn"); D["todOpen"]=await pg.evaluate("!document.querySelector('#tod').hidden")
-        await pg.evaluate(setr, 100); await pg.wait_for_timeout(600 if reduced else 3000)
+        assert await pg.evaluate(setr, 47) == 0.47, 'Slider did not reach the chosen time on its next frame'
+        assert await pg.evaluate(setr, 100) == 1
         D["todSunrise"]=await pg.evaluate("__canal.light"); D["clock"]=await pg.evaluate("document.querySelector('#tod-clock').textContent")
         await pg.screenshot(path=f"out/{name}-7sunrise.png")
-        await pg.evaluate(setr, 0); await pg.wait_for_timeout(600 if reduced else 3000)
+        assert await pg.evaluate(setr, 0) == 0
         D["todNight"]=(await pg.evaluate("__canal.light"))["tod"]
         await pg.screenshot(path=f"out/{name}-7night.png")
         await pg.click("#tod-auto"); await pg.wait_for_timeout(600 if reduced else 3000); D["autoBack"]=await pg.evaluate("__canal.light.manual===null")
         await pg.keyboard.press("Escape"); D["todClosedByEsc"]=await pg.evaluate("document.querySelector('#tod').hidden")
     await pg.click("#lab-btn"); D["labOpen"]=await pg.evaluate("!document.querySelector('#lab').hidden")
+    shift = pg.locator("#lab-shift")
+    await shift.focus()
+    await shift.press("Space")
+    shifted = await shift.get_attribute("aria-pressed")
+    await shift.press("Space")
+    D["cameraComparison"] = shifted == "true" and await shift.get_attribute("aria-pressed") == "false"
+    if name == 'desk':
+        # The paper section normally suspends WebGL. An open inspector reveals
+        # this station and must keep rendering while the visitor scrolls there.
+        await pg.evaluate("scrollTo({top: document.querySelector('#stay').offsetTop + 4, behavior:'instant'})")
+        await pg.wait_for_function("getComputedStyle(document.querySelector('#stay')).opacity < 0.2")
+        first = await pg.evaluate('__canal.stats.frames')
+        await pg.wait_for_function('f => __canal.stats.frames >= f + 3', arg=first, timeout=8000)
+        D['inspectorAcrossStay'] = True
+        await pg.evaluate("scrollTo({top:0, behavior:'instant'})")
+        await pg.wait_for_function("__canal.info().displayStation === 'hero'")
     views={}
     for v in ("1","2","3","0"):
         await pg.click(f"#lab [data-view='{v}']"); await pg.wait_for_timeout(1500); views[v]=await pg.evaluate("__canal._shared.uView.value")
@@ -120,9 +166,26 @@ async def run(b, name, w, h, dpr, reduced):
     R["fonts"]=await pg.evaluate("[...document.fonts].filter(f=>f.status=='loaded').map(f=>f.family+' '+f.weight+' '+f.style)")
     print("==",name, json.dumps(R, ensure_ascii=False, indent=1)); print("\n".join(logs[:10]))
     await ctx.close()
+    required = {
+        "water simulation": R["idle"]["ok"] and R["finalProbe"]["ok"] and R["stats"]["resets"] == 0,
+        "room prefill": R["roomPrefill"] == "asamoya",
+        "form validation": len(R["errors"]) >= 3 and R["focusAfterInvalid"] == "f-guests",
+        "reservation confirmation": R["doneVisible"] and R["editBack"] and "¥164,000" in R["doneText"],
+        "navigation": R["faqOpen"] and R["linksOk"] and abs(R["backTopScrollY"]) <= 2,
+        "viewport": R["overflowX"] == D["overflowX"] == 0,
+        "diagnostic views": D["dockVisible"] and D["labOpen"] and D["labClosedByEsc"] and D["cameraComparison"]
+                            and D["views"] == {"1": 1, "2": 2, "3": 3, "0": 0} and D["wire"] == 1,
+    }
+    if on:
+        required["light controls"] = (D["todOpen"] and D["todSunrise"]["tod"] == 1 and D["todNight"] == 0
+                                      and D["autoBack"] and D["todClosedByEsc"]
+                                      and D["solos"] == {"sky": "sky", "sun": "sun", "lan": "lan", "win": "win", "all": None})
+    failures += [key for key, passed in required.items() if not passed]
+    if failures:
+        raise AssertionError(f"{name}: " + "\n".join(dict.fromkeys(failures)))
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
+        b = await p.chromium.launch(channel="chrome", args=ARGS)
         which = sys.argv[1:] or ["desk","m390","reduced"]
         if "desk" in which: await run(b,"desk",1440,900,1,False)
         if "m390" in which: await run(b,"m390",390,844,2,False)

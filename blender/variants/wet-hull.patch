@@ -1,0 +1,52 @@
+--- a/blender/render_plates.py
++++ b/blender/render_plates.py
+@@ -231,7 +231,48 @@
+             hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = sat; L.new(tc.outputs[0], hs.inputs['Color'])
+             col = times(times(times(hs.outputs[0], b_val=tint), b_sock=dc.outputs[0]), b_sock=tone.outputs['Color'])
+             rgh = N.new('ShaderNodeMath'); rgh.operation = 'MULTIPLY'; rgh.inputs[1].default_value = rmul; rgh.use_clamp = True; L.new(tr.outputs[0], rgh.inputs[0]); rough = rgh.outputs[0]
+-            if wet:   # 水線：貼水一截是濕的——顏色深、帶綠、表面光滑；邊緣不齊
++            if name == 'boat_hull':
++                # A water film covers the lower planks. The timber beneath it
++                # retains its scanned grain and responds to the actual lights.
++                geometry = N.new('ShaderNodeNewGeometry')
++                world = N.new('ShaderNodeSeparateXYZ')
++                L.new(geometry.outputs['Position'], world.inputs[0])
++                wash = N.new('ShaderNodeTexNoise')
++                wash.inputs['Scale'].default_value = 3.6
++                wash.inputs['Detail'].default_value = 2.2
++                L.new(geometry.outputs['Position'], wash.inputs['Vector'])
++                wet_height = N.new('ShaderNodeMath')
++                wet_height.operation = 'MULTIPLY_ADD'
++                wet_height.inputs[1].default_value = -0.10
++                L.new(wash.outputs['Fac'], wet_height.inputs[0])
++                L.new(world.outputs['Z'], wet_height.inputs[2])
++                moisture = N.new('ShaderNodeMapRange')
++                moisture.interpolation_type = 'SMOOTHERSTEP'
++                for key, value in [('From Min', 0.0), ('From Max', 0.15), ('To Min', 1.0), ('To Max', 0.0)]:
++                    moisture.inputs[key].default_value = value
++                L.new(wet_height.outputs[0], moisture.inputs['Value'])
++                stain = N.new('ShaderNodeMix')
++                stain.data_type = 'RGBA'
++                stain.blend_type = 'MULTIPLY'
++                stain.inputs[7].default_value = (0.61, 0.58, 0.54, 1)
++                L.new(moisture.outputs['Result'], stain.inputs[0])
++                L.new(col, stain.inputs[6])
++                col = stain.outputs[2]
++
++                # Less water remains on the raised, rougher parts of the wood.
++                pooling = N.new('ShaderNodeMath')
++                pooling.operation = 'MULTIPLY_ADD'
++                pooling.inputs[1].default_value = -0.55
++                pooling.inputs[2].default_value = 0.94
++                L.new(tr.outputs['Color'], pooling.inputs[0])
++                film = N.new('ShaderNodeMath')
++                film.operation = 'MULTIPLY'
++                L.new(moisture.outputs['Result'], film.inputs[0])
++                L.new(pooling.outputs[0], film.inputs[1])
++                L.new(film.outputs[0], bs.inputs['Coat Weight'])
++                bs.inputs['Coat IOR'].default_value = 1.333
++                bs.inputs['Coat Roughness'].default_value = 0.095
++            elif wet:   # 水線：貼水一截是濕的——顏色深、帶綠、表面光滑；邊緣不齊
+                 geo = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
+                 nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.0; nz.inputs['Detail'].default_value = 4.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
+                 ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.22; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])

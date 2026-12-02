@@ -29,14 +29,12 @@ p { text-wrap: pretty; }
 .skip:focus { top: 12px; }
 
 /* 主景 */
-#canal, .fallback { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 0; display: block; }
-.fallback { display: none; }
-.js #canal { opacity: 0; transition: opacity 1.4s ease; }
+#canal, .canal-poster { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 0; display: block; }
+.canal-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.js #canal { opacity: 0; }
 .js #canal.ready { opacity: 1; }
-.no-gl #canal { display: none; }
-.no-gl .fallback { display: block; }
+.no-gl #canal { visibility: hidden; }
 html:not(.js) #canal { display: none; }
-html:not(.js) .fallback { display: block; }
 main, .foot { position: relative; z-index: 1; }
 
 /* 頂欄 */
@@ -61,17 +59,21 @@ main, .foot { position: relative; z-index: 1; }
 .sound[aria-pressed="false"] .w1, .sound[aria-pressed="false"] .w2 { display: none; }
 .sound[aria-pressed="true"] .x { display: none; }
 .sound[aria-pressed="true"] { color: var(--amber); border-color: rgba(255, 174, 98, .6); }
-.no-gl .sound { display: none; }
+.sound:disabled { visibility: hidden; }
+.sound[hidden], .no-gl .sound { display: none; }
 
 /* 光線與拆解：浮在右下角的兩顆鈕。光線＝把同一組底圖從深夜調到日出；拆解＝把深度、光層、漣漪模擬攤開來看 */
 .dock { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 19; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; transition: opacity .3s; }
 .dock[hidden], .no-gl .dock { display: none; }
 /* 拆解面板開著時，蓋在場景上的文案先退到幾乎看不見：這時要看的是後面那張畫面 */
-.hero > *, #journey, .reserve > * { transition: opacity .35s; }
-.lab-on .hero > *, .lab-on #journey, .lab-on .reserve > * { opacity: .12; }
+.hero > *, #journey, .reserve-copy > :not(#reserve-tools), .reserve .panel, .stay { transition: opacity .35s; }
+.lab-on .hero > *, .lab-on #journey, .lab-on .reserve-copy > :not(#reserve-tools), .lab-on .reserve .panel, .lab-on .stay, .light-on .stay { opacity: .12; }
 .dock.away { opacity: 0; pointer-events: none; }
 .dock-row { display: flex; align-items: center; gap: 8px; }
 .dock-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(247, 236, 221, .3); background: rgba(12, 14, 22, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--cream); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.dock-btn:not([hidden]) { display: inline-flex; gap: 6px; align-items: center; justify-content: center; width: auto; padding: 0 14px; border-radius: 24px; font: 500 13px var(--sans); letter-spacing: .08em; }
+.tod:not([hidden]) ~ .dock-btn { width: 44px; padding: 0; }
+.tod:not([hidden]) ~ .dock-btn span { display: none; }
 .dock-btn[hidden] { display: none; }
 .dock-btn svg { width: 21px; height: 21px; }
 .dock-btn:hover { border-color: var(--cream); background: rgba(12, 14, 22, .85); }
@@ -89,6 +91,9 @@ main, .foot { position: relative; z-index: 1; }
 .tod-auto[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: var(--ink); font-weight: 700; }
 .lab { width: min(318px, calc(100vw - 28px)); max-height: min(70vh, 560px); overflow: auto; padding: 16px 16px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(12, 14, 22, .86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); display: grid; gap: 10px; }
 .lab[hidden] { display: none; }
+.lab-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#lab-details { flex: none; border: 0; padding: 0 4px; min-height: 32px; background: transparent; color: var(--cream-2); font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: .28em; cursor: pointer; }
+.lab .hud[hidden] { display: none; }
 .lab-title { margin: 0; font-family: var(--serif); font-size: 22px; letter-spacing: .1em; display: flex; align-items: baseline; gap: 10px; }
 .lab-title span { font-family: var(--sans); font-size: 12.5px; letter-spacing: .04em; opacity: .7; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
@@ -98,6 +103,9 @@ main, .foot { position: relative; z-index: 1; }
 .seg button:disabled { opacity: .35; cursor: default; }
 .chk { display: flex; align-items: center; gap: 9px; font-size: 13.5px; min-height: 30px; cursor: pointer; }
 .chk input { width: 17px; height: 17px; accent-color: var(--amber); margin: 0; }
+.lab-camera { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#lab-shift { padding: 4px 9px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--cream); font: inherit; font-size: 13px; cursor: pointer; }
+#lab-shift[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
 .lab-note { margin: 0; font-size: 12.5px; line-height: 1.65; opacity: .82; min-height: 4.95em; }
 .hud { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 12.5px; }
 .hud .wide { grid-column: 1 / -1; }
@@ -106,14 +114,19 @@ main, .foot { position: relative; z-index: 1; }
 .hud dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {
   .dock { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
-  .tod { gap: 8px; padding: 0 6px 0 12px; }
-  .tod input[type="range"] { width: min(150px, 30vw); }
+  .dock-row { max-width: calc(100vw - 20px); }
+  .tod { min-width: 0; gap: 8px; padding: 0 6px 0 12px; }
+  .tod input[type="range"] { width: min(150px, 30vw); min-width: 0; flex: 1 1 auto; }
   /* 窄螢幕：面板壓矮，上半個畫面留給場景 */
   .lab { width: calc(100vw - 20px); max-height: 46vh; padding: 12px 12px 10px; gap: 8px; }
   .lab-title { font-size: 19px; }
   .seg button { min-height: 36px; font-size: 13px; }
   .lab-note { min-height: 3.2em; font-size: 12px; line-height: 1.6; }
   .hud { padding-top: 8px; font-size: 12px; }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  /* Keep the foreground water available for touch while its height field is visible. */
+  .lab { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: 10px; }
 }
 
 /* 按鈕 */
@@ -185,6 +198,13 @@ main, .foot { position: relative; z-index: 1; }
 
 /* 預約 */
 .reserve { padding: clamp(90px, 16vh, 170px) var(--pad) clamp(80px, 14vh, 140px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); gap: clamp(32px, 6vw, 96px); align-items: end; background: linear-gradient(180deg, rgba(12, 14, 22, .55) 0, rgba(12, 14, 22, .12) 40%, rgba(12, 14, 22, .55) 100%); max-width: none; }
+#reserve-tools:empty { display: none; }
+#reserve-tools { min-width: 0; }
+#reserve-tools .dock { position: static; align-items: flex-start; }
+#reserve-tools .dock-row, #reserve-tools .lab { max-width: 100%; }
+#reserve-tools .lab { position: static; }
+#reserve-tools .tod { min-width: 0; }
+#reserve-tools input[type="range"] { min-width: 0; flex-shrink: 1; }
 .reserve-copy { display: grid; gap: 14px; max-width: 30rem; align-self: start; text-shadow: 0 1px 16px rgba(12, 14, 22, .9); }
 .demo-note { font-size: 13.5px; color: var(--mauve); border-left: 2px solid var(--mauve); padding-left: 12px; }
 .panel { background: rgba(12, 14, 22, .8); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 4px; padding: clamp(22px, 3vw, 38px); }
@@ -296,7 +316,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .sound svg { width: 17px; height: 17px; }
   .pill { padding: 0 14px !important; }
   /* 窄螢幕：主標在上、操作在下，中段留給船 */
-  .hero { justify-content: space-between; background: radial-gradient(ellipse 120% 34% at 30% 18%, rgba(12, 14, 22, .5), rgba(12, 14, 22, 0) 75%), linear-gradient(180deg, rgba(12, 14, 22, .5) 0, rgba(12, 14, 22, .1) 34%, rgba(12, 14, 22, 0) 46%, rgba(12, 14, 22, 0) 60%, rgba(12, 14, 22, .52) 100%); }
+  .hero { justify-content: space-between; padding-bottom: max(66px, calc(58px + env(safe-area-inset-bottom))); background: radial-gradient(ellipse 120% 34% at 30% 18%, rgba(12, 14, 22, .5), rgba(12, 14, 22, 0) 75%), linear-gradient(180deg, rgba(12, 14, 22, .5) 0, rgba(12, 14, 22, .1) 34%, rgba(12, 14, 22, 0) 46%, rgba(12, 14, 22, 0) 60%, rgba(12, 14, 22, .52) 100%); }
   /* 手機上不對即時畫面做背景模糊（很耗效能），改用較實的底色 */
   .room, .panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(12, 14, 22, .87); }
   .panel { background: linear-gradient(180deg, rgba(12, 14, 22, .6), rgba(12, 14, 22, .8) 30%); }
@@ -341,4 +361,28 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .js .reveal { opacity: 1; transform: none; }
   .js .lines .ln { clip-path: none; transform: none; }
+}
+
+.boat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.boat-photo-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--cream); font-size: 14px; text-decoration: underline; text-underline-offset: .35em; }
+.boat-photos { box-sizing: border-box; width: min(94vw, 940px); max-height: calc(100dvh - 24px); padding: 0; margin: auto; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 8px; color: var(--cream); background: #141319; }
+.boat-photos:not([open]) { display: none; }
+.boat-photos::backdrop { background: rgba(7, 7, 12, .86); }
+.photo-heading, .photo-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 18px; }
+.photo-heading h2 { font-family: var(--serif); font-size: 21px; letter-spacing: .08em; }
+.photo-heading form { margin: 0; }
+.boat-photos button { padding: 6px 10px; min-height: 44px; font: inherit; font-size: 14px; color: var(--cream-2); border: 0; background: none; cursor: pointer; }
+.photo-tools > div { display: flex; gap: 6px; }
+.photo-tools [aria-pressed="true"] { color: var(--amber); text-decoration: underline; text-underline-offset: .36em; }
+.photo-tools :disabled { opacity: .5; cursor: default; }
+.photo-view { position: relative; background: #0d0d11; }
+.photo-frame { width: 100%; aspect-ratio: 1.6; max-height: calc(100dvh - 150px); overflow: auto; overscroll-behavior: contain; }
+.photo-frame img { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; cursor: zoom-in; user-select: none; }
+.photo-frame img[hidden] { display: none; }
+.photo-frame.zoomed img { width: 230%; height: auto; cursor: zoom-out; }
+.photo-status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 90%; padding: 6px 12px; background: #141319; color: var(--cream); text-align: center; font-size: 14px; pointer-events: none; }
+.photo-status:empty { display: none; }
+@media (max-width: 600px) {
+  .boat-photos { width: calc(100vw - 16px); max-width: calc(100vw - 16px); }
+  .photo-heading, .photo-tools { padding-inline: 10px; }
 }
