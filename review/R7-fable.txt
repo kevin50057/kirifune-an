@@ -1,0 +1,35 @@
+SCORE: 82
+Lighting & atmosphere: 87
+Water: 79
+Materials & surfaces: 81
+Architecture & props: 82
+The boat: 84
+Composition & camera: 79
+UI integration: 86
+
+All 25 stills were read. The hero station is close to 88 on its own; the forward-facing stations (mid-canal, pass-boat, bridge) pull the whole down to "convincing at a glance, breaks on inspection".
+
+What still breaks the illusion (most damaging first)
+
+1. The prow lantern and bow are the most CG objects in the project, and they sit closest to the lens. The lantern is a smooth, evenly emissive pill with no paper fibre, ribs, seam or visible flame core. The bamboo arm is a clean tube, and the rope and deck are spotless. On a phone it fills the lower third: m390-bridge-scene, m390-pass-boat-scene, tod-m390-bridge-night-scene, desk-mid-canal-scene.
+2. Water at the forward stations reads as wet asphalt. It is a flat dark sheet with fine uniform noise and almost no mirrored architecture or sky structure. The prow lantern throws a vague glow blob instead of a broken vertical streak. Seen in desk-bridge-scene, tod-desk-bridge-night-scene, skylanterns-desk-bridge-scene and m390-bridge-scene; compare the hero water in desk-water-closeup, which works.
+3. The waterline has no contact detail. Walls and hull meet the water on a ruler-straight edge with no wet band, algae, tide stain or meniscus ripple. There is also a bright straight seam at the base of the right wall in tod-m390-bridge-sunrise-scene; the others are desk-bridge-scene and desk-boat-closeup (hull and mooring post).
+4. The masonry is too regular and too clean. Coping stones are identical extruded blocks, courses visibly repeat, and there is no moss, drip staining or repairs. The bridge face is uniformly textured with a perfect dark arch ring. Seen in desk-bridge-scene, desk-mid-canal-scene and tod-desk-hero-sunrise-scene (left wall).
+5. The night sky is a flat navy gradient with visible grain and no stars, cloud or city glow. The sky lanterns are identical small sprites with no size, blur or brightness depth, and they cast no reflection in the water: tod-m390-bridge-night-scene, skylanterns-m390-bridge-scene, skylanterns-desk-bridge-scene.
+6. The lens feels like a game camera. Wide FOV with strong keystone convergence and everything equally sharp, with no depth of field on a prow that is centimetres away: desk-bridge-scene, desk-pass-boat-scene. In m390-pass-boat-scene the moored boat is cropped to a meaningless sliver at the right edge.
+7. Denoiser softness gives wood and stone a painterly smear at full size, and the roof shingles show blotchy specular patches. The boat's lanterns have identical stripe banding and identical brightness: desk-boat-closeup, desk-hero-scene.
+8. Mist reads as a flat milky 2D band with no density variation and no light shafts through it: m390-pass-boat-scene, desk-pass-boat-scene.
+9. The place is sterile. There are no people, silhouettes behind shoji, steam, laundry, bicycles or litter, and the windows are uniform glowing panels: desk-mid-canal-scene, desk-bridge-scene.
+10. UI: in m390-rooms-ui the room card slices through the prow lantern and the heading sits on busy tree detail. In m390-hero-ui the scene-options pill crowds the CTA row. Desktop UI is clean.
+
+To reach 90+ (priority order)
+
+1. Rebuild the prow lantern and bow as a hero asset: washi texture with translucency, visible ribs and seam, a hot flame core with falloff, weathered bamboo with lashings, and a scuffed, damp deck. Add shallow depth of field so the prow is slightly soft.
+2. Fix the forward-station water. Restore the planar reflection of buildings, bridge and sky at glancing angles, use lower-frequency ripple normals, and give every lantern, including the prow one and the sky lanterns, a long broken streak. Match the hero station's quality.
+3. Add a waterline pass everywhere: a dark wet band, algae and moss gradient, staining under copings, and soft contact ripples at the hull, post and walls.
+4. Break up the masonry: vary coping lengths and heights, add chipped or missing stones, moss in joints, drip stains and a weathered bridge keystone. Remove the bright seam at the wall base in the sunrise plate.
+5. Give the night sky faint cloud, horizon glow and a few stars. Vary sky-lantern scale, blur and brightness with distance.
+6. Narrow the FOV at the forward stations or correct the verticals. Reframe mobile pass-boat so the moored boat is either properly in frame or out.
+7. Re-render the plates with more samples and less denoising, or supersample. Vary lantern brightness and colour temperature, and add roof moss and dirt.
+8. Add life: one or two silhouettes behind shoji, kitchen steam, a bicycle, noren with varied sag, and volumetric variation in the mist.
+9. On mobile, position room cards so they do not overlap the lantern, and strengthen the scrim behind headings.

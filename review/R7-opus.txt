@@ -1,0 +1,57 @@
+SCORE: 81
+Lighting & atmosphere: 86
+Water: 73
+Materials & surfaces: 76
+Architecture & props: 77
+The boat: 74
+Composition & camera: 81
+UI integration: 80
+
+What still breaks the illusion
+1. The water changes between stations, and both versions look generated. At the hero station the ripples are a single parallel, evenly spaced pattern that stays the same from the foreground to the far end, like corduroy (desk-water-closeup, tod-m390-hero-sunrise-scene). At the bridge stations the same canal turns into a matte grey sheet covered in fine speckle noise, with almost no mirror reflection (desk-bridge-scene, m390-bridge-scene). On water this calm, the stone arch should reflect into a dark closed circle. It has almost no reflection (m390-bridge-scene, tod-m390-bridge-sunrise-scene).
+2. The bow lantern on the camera boat is a smooth glowing capsule with perfectly regular ribs. It shows no paper texture and no hot core fading outward, and for how bright it is, it barely lights the bow, the rope or the water under it. At 390 px it is the biggest object in the frame (m390-bridge-scene, m390-pass-boat-scene, tod-m390-bridge-night-scene). Its bamboo arm looks like a clean bent tube.
+3. The roof of the moored boat looks like a grid of glossy panels, each one catching the sky as a bright rectangle (desk-hero-scene, desk-boat-closeup, m390-hero-scene). The hull is clean, even planking with no waterline stain, wetness or wear. The deck is empty, and all the lanterns are identical copies. The foreground lantern hangs from a bent metal pipe that looks modern (desk-boat-closeup).
+4. The canal walls meet the water at a hard, clean line, with no wet band, algae or dark staining. The stone blocks and coping stones visibly repeat along both banks (desk-bridge-scene, desk-mid-canal-scene). In low-angle light the stone relief looks puffy (tod-m390-hero-sunrise-scene).
+5. The sky lanterns look like flat sprites. They all have the same size and brightness, none has a glow, they don't fade with distance and they don't reflect in the water (skylanterns-m390-bridge-scene, skylanterns-desk-bridge-scene). The night sky is a flat navy fill with no gradient (tod-desk-bridge-night-scene, tod-m390-bridge-night-scene).
+6. The set looks cleaned up and empty. Both banks have the same railing posts. Every shoji window is the same evenly lit panel with nothing visible inside. The upper floors on the left bank are dark slabs with no detail (desk-hero-scene). There is no clutter, no wear and no sign of life.
+7. Mobile framing:
+   - At the pass-boat station the passing boat is cut down to a sliver at the right edge (m390-pass-boat-scene).
+   - A loose roof-and-pole fragment floats at top-left in m390-bridge-scene.
+   - The trees on the left of m390-hero-scene are smeared and soft, which suggests the plate resolution is too low for the mobile crop.
+8. UI:
+   - The scene control buttons overlap the 灯影 room card (desk-rooms-ui).
+   - The saturated web-orange buttons clash with the graded palette (desk-hero-ui, m390-hero-ui).
+   - The room card covers the bow lantern and leaves a fragment poking out to its left (m390-rooms-ui).
+
+To reach 90+
+1. Water: use one consistent water shader at every station:
+   - Large slow swells plus fine ripples running in mixed directions, which soften with distance.
+   - Real mirror reflection of the plate, including the arch closing into a circle.
+   - No speckle at the bridge stations.
+2. Bow lantern:
+   - Washi paper texture, slightly uneven ribs, and a printed crest or kanji.
+   - A hot core that fades outward.
+   - Light it actually casts on the bow, rope and water (baked into the plate or added as a light pool), with bloom to match its brightness.
+   - Make it smaller on screen on mobile, by moving the camera or the lantern.
+3. Boat:
+   - A matte, weathered roof (cedar bark or dull tile with uneven roughness) instead of the glossy grid.
+   - Grime and a wet band at the hull waterline, and worn edges.
+   - Lanterns that vary in size, age, tint and printing.
+   - A wood or bamboo hanger instead of the metal pipe, and cushions or tatami on the deck.
+4. Walls:
+   - A dark wet band at the waterline, with algae and mineral streaks above it.
+   - Break up the stone repetition with decals and per-stone colour variation, and vary the coping stones.
+5. Sky lanterns:
+   - Vary their size and brightness.
+   - Add a soft glow, fading with distance, flicker and faint reflections in the water.
+   - Give the night sky a gradient with some glow near the horizon.
+6. Dress the set:
+   - Vary the railings.
+   - Put shapes and people's silhouettes behind the shoji.
+   - Add upper-floor detail on the left bank.
+   - Add small clutter: buckets, a bicycle, potted plants, signs.
+7. Mobile:
+   - Frame each station for 9:16, with the passing boat fully in frame.
+   - Remove the fragment at top-left of the bridge station.
+   - Render plates at a high enough resolution for the mobile crop.
+8. UI: move the scene control buttons clear of the room cards. Shift the button orange toward the duller amber of the lanterns.
