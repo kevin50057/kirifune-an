@@ -119,6 +119,10 @@ async def run(b, name, w, h, dpr, reduced):
         await new Promise(requestAnimationFrame);
         return __canal.light.tod;
     }"""
+    async def scene_tools():   # 手機上三顆場景鈕收在「場景選項」裡：先打開
+        if await pg.evaluate("(()=>{const b=document.querySelector('.scene-toggle');return !!b&&getComputedStyle(b).display!=='none'&&!document.querySelector('#dock').classList.contains('scene-open')})()"):
+            await pg.click(".scene-toggle"); await pg.wait_for_timeout(200)
+    await scene_tools(); D["sceneMenu"]=await pg.evaluate("document.querySelector('#dock').classList.contains('scene-open')")
     if on:
         await pg.wait_for_timeout(400); await pg.click("#tod-btn"); D["todOpen"]=await pg.evaluate("!document.querySelector('#tod').hidden")
         assert await pg.evaluate(setr, 47) == 0.47, 'Slider did not reach the chosen time on its next frame'
@@ -130,6 +134,7 @@ async def run(b, name, w, h, dpr, reduced):
         await pg.screenshot(path=f"out/{name}-7night.png")
         await pg.click("#tod-auto"); await pg.wait_for_timeout(600 if reduced else 3000); D["autoBack"]=await pg.evaluate("__canal.light.manual===null")
         await pg.keyboard.press("Escape"); D["todClosedByEsc"]=await pg.evaluate("document.querySelector('#tod').hidden")
+    await scene_tools()
     await pg.click("#lab-btn"); D["labOpen"]=await pg.evaluate("!document.querySelector('#lab').hidden")
     shift = pg.locator("#lab-shift")
     await shift.focus()
