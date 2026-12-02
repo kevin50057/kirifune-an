@@ -195,11 +195,11 @@ const LAYERS = ['sky', 'sun', 'lan', 'win'];
 // 時段：0 深夜 → 0.35 破曉前（離線端合成好的那張就是這個時段）→ 1 日出。每一格：天光的量與色、太陽、提燈、紙窗、曝光
 const FIRST_LIGHT = 0.56;
 const TOD_KEYS = [
-  { t: 0.0, sky: 0.075, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
+  { t: 0.0, sky: 0.13, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.18 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
   { t: FIRST_LIGHT, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },
-  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 1.0, lan: 0.8, win: 0.6, expo: 0.8 },
-  { t: 1.0, sky: 2.7, tint: [1.2, 1.0, 0.86], sun: 2.8, lan: 0.3, win: 0.26, expo: 0.75 },
+  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 0.8, lan: 0.8, win: 0.6, expo: 0.8 },
+  { t: 1.0, sky: 2.5, tint: [1.2, 1.0, 0.86], sun: 2.0, lan: 0.3, win: 0.3, expo: 0.72 },
 ];
 export const TOD_DEFAULT = 0.35;
 const SHOW_PROW = true;    // 船頭貼圖現在有四層光（prowLight），會跟著時段一起重打光
@@ -223,7 +223,7 @@ uniform vec4 uDomain; uniform vec2 uSimTexel; uniform vec2 uPlateTan; uniform ve
 uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo, uRelit, uLamp, uView, uWire, uRain, uSplit; uniform vec2 uRes, uGrid; uniform vec3 uAmb;
 uniform vec3 uPO, uPR, uPU, uPF;
 uniform float uMipOffset; uniform bool uFillOnly, uIsolated;
-uniform sampler2D tHull; uniform float uDetailedPlate; uniform vec3 uWx;   // 水面三項的強度：細碎波、貼岸接觸、暗水層次
+uniform sampler2D tHull; uniform float uDetailedPlate; uniform vec3 uWx, uWy;   // 水面三項的強度：細碎波、貼岸接觸、暗水層次；uWy：細碎波遠處淡出、遠處倒影柔化、夜裡暗水的底光
 uniform vec4 uPortLamps[3];
 uniform vec2 uBoatCenter, uPortSide; uniform bool uHasPortLamps;
 varying vec2 vUv; varying vec3 vWorld;
@@ -315,7 +315,7 @@ void main(){
     float crestAmplitude = 0.0018 / (1.0 + foldK * 13.0 * 0.0018 / 0.35);
     slope += vec2(0.16, 0.99) * crestSlope * crestAmplitude * resolved * mix(0.15, 1.0, ruf);
     {   // 細碎的小波：十公分上下、順著水路慢慢走。倒影的邊因此是碎的，不是一整塊平滑的亮面；小於一個像素就收掉
-      float mk = (1.0 - smoothstep(0.2, 0.9, foot * 40.0)) * uWx.x;
+      float mk = (1.0 - smoothstep(0.2, 0.9, foot * 40.0)) * uWx.x * mix(1.0, exp(-d1 * 0.1), uWy.x);
       vec2 mp = pw.xz * vec2(31.0, 19.0) + vec2(uTime * 0.45, -uTime * 0.8);
       vec2 mic = vec2(vn(mp) - 0.5, vn(mp.yx + 7.3) - 0.5) + 0.55 * vec2(vn(mp * 2.3 + 3.1) - 0.5, vn(mp.yx * 2.3 + 11.7) - 0.5);
       slope += mic * 0.0034 * mk * mix(0.55, 1.25, ruf) / (1.0 + foldK * 0.012);
@@ -362,6 +362,7 @@ void main(){
   }
   vec3 c = textureLod(tPlate, uv, 0.0).rgb;   // 第 0 級：分支裡的隱含微分不可靠，讓它自己挑縮圖層級會在水邊與深度落差處冒出一點一點的碎屑
   if (m > 0.5) {
+    c = mix(c, textureLod(tPlate, uv, 1.7).rgb, uWy.y * smoothstep(5.0, 12.0, wd) * ins);   // 十公尺外的倒影：位移場一格一格的邊用較粗的取樣抹平
     // 水面上有無數看不見的細波，每一道都把倒影往上下推一點：合起來是「上下方向被抹開」，左右仍然銳利。
     // 樁、燈這些直的東西因此還是清楚的，橫的邊（橋面、屋脊、天光的輪廓）則化成一段柔和的過渡——
     // 不再是一條筆直的線，也蓋掉離線算圖在水波邊緣留下的一格一格。靠近岸邊、船身時抹的長度收到零，不會把岸上的顏色帶進水裡
@@ -414,10 +415,11 @@ void main(){
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
     c += vec3(0.5, 0.54, 0.68) * uAmb * dash * 0.06 * (1.0 + 1.1 * uWx.z) * (1.0 - smoothstep(0.05, 0.4, lum));
     {   // 暗水的層次：大片的水面有的地方比較「開」、接到一點天光；貼近鏡頭往下看是深色帶綠的水，不是純黑
-      float dark = 1.0 - smoothstep(0.03, 0.22, lum);
+      float dark = 1.0 - smoothstep(0.03, 0.22, lum); vec3 ambW = max(uAmb, vec3(0.17, 0.2, 0.3) * uWy.z);   // 深夜天光幾乎是零：水面還是接得到一點雲底的微光，不會是一片死黑
       float sheen = smoothstep(0.42, 0.78, fbm(wp * vec2(0.8, 0.3) + uTime * vec2(0.012, -0.022) + 11.0));
-      c += vec3(0.34, 0.39, 0.55) * uAmb * 0.036 * sheen * dark * ins * uWx.z;
-      c += vec3(0.007, 0.013, 0.012) * uAmb * exp(-wd * 0.3) * dark * uWx.z;
+      c += vec3(0.34, 0.39, 0.55) * ambW * 0.036 * sheen * dark * ins * uWx.z;
+      c += vec3(0.007, 0.013, 0.012) * ambW * exp(-wd * 0.3) * dark * uWx.z;
+      c += vec3(0.5, 0.54, 0.68) * (ambW - uAmb) * dash * 0.13 * dark;
     }
     {   // 貼著石岸、船身、木樁的那一圈水：倒映的是牆腳最濕最暗的一截，再加一道隨水拍上來又退下去的細亮線
       float e = texture2D(tEdge, pUv).r, band = 1.0 - smoothstep(0.5, 0.7, e), nearK = exp(-wd * 0.11);   // 遠處不畫：十幾公尺外只剩一條描邊似的線
@@ -762,7 +764,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     uPortLamps: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uBoatCenter: { value: new THREE.Vector2() }, uPortSide: { value: new THREE.Vector2() }, uHasPortLamps: { value: false },
     tSim: { value: null }, uDomain: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, DOMAIN.w, DOMAIN.l) }, uSimTexel: { value: new THREE.Vector2(1 / SIM_W, 1 / SIM_H) },
-    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
+    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uWy: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
     uRight: { value: new THREE.Vector3(1, 0, 0) }, uFwd: { value: new THREE.Vector3(0, 0, -1) },
   };
   const rainMat = new THREE.ShaderMaterial({ vertexShader: FS_TRI, fragmentShader: RAIN_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uRain: { value: 0 }, uAspect: shared.uAspect, uRes: shared.uRes, uAmb: shared.uAmb } });
@@ -1802,7 +1804,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       const total = sorted.reduce((sum, ms) => sum + ms, 0);
       return { count: sampleCount, fps: 1000 * sampleCount / total, p95: sorted[Math.ceil(sampleCount * .95) - 1] };
     },
-    probe, stats, quality, _shared: shared, busy: false,
+    probe, stats, quality, _shared: shared, _tod: TOD_KEYS, busy: false,
     set noRelight(v) { noRelight = !!v; }, get noRelight() { return noRelight; },
     // 時段：0 深夜、0.35 破曉前、1 日出；傳 null 回到「跟著捲動走」
     setTod(v) { light.manual = v == null ? null : clamp01(+v); if (!moving && ready) { updateLight(0); render(); requestAnimationFrame(() => { if (!moving) render(); }); } },
