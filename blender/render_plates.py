@@ -413,7 +413,7 @@ def weather(owner, kinds, tag):
         links.new(coord.outputs['Object'], damp.inputs['Vector'])
         wet = nodes.new('ShaderNodeMapRange'); wet.interpolation_type = 'SMOOTHERSTEP'
         wet.inputs['From Min'].default_value = 0.47; wet.inputs['From Max'].default_value = 0.66; wet.inputs['To Min'].default_value = 0.0
-        wet.inputs['To Max'].default_value = dict(boat_deck=0.9, boat_in=0.6, oar=0.5, boat_hull=0.35, boat_roof=0.5, boat_roof_under=0.2, boat_rail=0.5, boat_cap=0.6).get(kind_, 0.4)
+        wet.inputs['To Max'].default_value = dict(boat_deck=0.9, boat_in=0.6, oar=0.5, boat_hull=0.35, boat_roof=0.32, boat_roof_under=0.15, boat_rail=0.45, boat_cap=0.55).get(kind_, 0.4)
         links.new(damp.outputs['Fac'], wet.inputs['Value'])
         worn = nodes.new('ShaderNodeTexNoise'); worn.inputs['Scale'].default_value = 11.0; worn.inputs['Detail'].default_value = 2.0
         stretch = nodes.new('ShaderNodeVectorMath'); stretch.operation = 'MULTIPLY'; stretch.inputs[1].default_value = (1.0, 0.25, 1.0)

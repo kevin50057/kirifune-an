@@ -2005,7 +2005,7 @@ def paint(p):
         gn = e.get('gain', 1.0); u0 = e.get('u0', rr.random())
         f = np.clip(1.05 - ((vv - 0.38) / 0.47) ** 2 * 1.3, 0.0, 1.0) ** 1.35
         f = f * (0.86 + 0.14 * np.cos((uu - u0) * 2 * math.pi))                            # 燭火不在正中，一側略亮
-        f = np.clip(f * (0.62 + 0.5 * np.exp(-((vv - 0.36) / 0.21) ** 2)), 0, 1)             # 燭火那一段是亮芯，往上下口明顯收暗（原本整顆一樣亮）
+        f = np.clip(f * (0.74 + 0.42 * np.exp(-((vv - 0.36) / 0.21) ** 2)), 0, 1)             # 燭火那一段是亮芯，往上下口明顯收暗（原本整顆一樣亮）
         f = f[..., None]
         col = np.where(f > 0.6, mid + (core - mid) * (f - 0.6) / 0.4, edge + (mid - edge) * f / 0.6)
         if 'ribs' in e:
