@@ -198,8 +198,9 @@ const TOD_KEYS = [
   { t: 0.0, sky: 0.13, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.18 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
   { t: FIRST_LIGHT, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },
-  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 0.8, lan: 0.8, win: 0.6, expo: 0.8 },
-  { t: 1.0, sky: 2.5, tint: [1.2, 1.0, 0.86], sun: 2.0, lan: 0.3, win: 0.3, expo: 0.72 },
+  { t: 0.7, sky: 2.0, tint: [1.11, 0.99, 0.91], sun: 0.5, lan: 0.75, win: 0.6, expo: 0.83 },
+  // 日出端：太陽那一層連霧一起打亮，加多了整張變成一層乳白、近處的黑被抬起來。只留一點暖光落在右岸二樓，暗部和雲都還在
+  { t: 1.0, sky: 2.1, tint: [1.14, 1.0, 0.9], sun: 1.0, lan: 0.35, win: 0.3, expo: 0.8 },
 ];
 export const TOD_DEFAULT = 0.35;
 const SHOW_PROW = true;    // 船頭貼圖現在有四層光（prowLight），會跟著時段一起重打光
