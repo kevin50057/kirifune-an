@@ -1,0 +1,45 @@
+SCORE: 81
+Lighting & atmosphere: 86
+Water: 77
+Materials & surfaces: 79
+Architecture & props: 82
+The boat: 74
+Composition & camera: 81
+UI integration: 84
+
+What still breaks the illusion
+1. **The bow lantern looks pasted on.** This is the real-time foreground lantern. It glows evenly with flat brightness, gives the mist around it no halo, and casts no warm pool or reflection streak on the dark water right below it. It also looks the same in the sunrise and night settings. It is the nearest and brightest thing in every boat shot, so it gives the scene away first. Visible in desk-bridge-scene, m390-bridge-scene, tod-desk-bridge-night-scene, tod-m390-bridge-night-scene and skylanterns-m390-bridge-scene.
+2. **Stair-stepped edges where rooflines meet the night sky.** The edges look like a blocky depth or sky mask. See the top-left eaves in skylanterns-desk-bridge-scene and the right eave in skylanterns-m390-bridge-scene. They make the "background plate" seams obvious at once.
+3. **The moored boat's roof reads as glossy, blue-tinted panels, almost like solar panels or glass.** It is too regular and too shiny, unlike weathered wood or tile. Under it, every paper lantern is the same: same size, same clean paper, perfectly vertical. The hull is spotless, with no dark wet band or grime at the waterline and no contact line with the water. Visible in desk-boat-closeup, desk-hero-scene and m390-hero-scene.
+4. **The water ripples are one uniform sine-like pattern.** The ripple frequency is the same near and far, and the sky reflection is a hard-edged pale shape with no flow breakup. Near the bow the surface turns into speckled noise that reads as grain sitting on the image, not as water. The stone walls have no algae or wet band at the waterline. Visible in desk-water-closeup, desk-bridge-scene and m390-bridge-scene.
+5. **The night sky is a flat navy fill.** It has no gradient, clouds or light pollution. In sky-lantern mode the lanterns are identical evenly spaced dots that neither light anything nor reflect in the water, and the fireflies are uniform specks. Visible in tod-desk-bridge-night-scene, tod-m390-bridge-night-scene and all skylanterns-* shots.
+6. **On mobile, the passing-boat station loses its subject.** The passing boat is cropped to a sliver at the right edge, leaving an empty right half. Visible in m390-pass-boat-scene.
+7. **The scene is too clean and repetitive.** The same lantern model is used everywhere, the stone courses are evenly tidy, and there is little clutter. At sunrise every lantern still burns at full strength and the sky blows out flat. Visible in desk-mid-canal-scene and tod-desk-bridge-sunrise-scene.
+8. **The rooms section turns the scene into a backdrop.** A heavy scrim and blur dim the scene behind the copy, and the nav becomes a solid bar. The room card also covers the bow lantern on mobile. Visible in desk-rooms-ui and m390-rooms-ui.
+
+The hero frames are the strongest work: desk-hero-scene, tod-desk-hero-sunrise-scene and m390-hero-ui. In a thumbnail they would pass as a graded still. Most of what breaks the illusion comes from the real-time layers and the boat asset, not from the Cycles plates.
+
+To reach 90+
+1. **Integrate the bow lantern** (largest gain).
+   - Add a warm reflection streak on the water under it, distorted by the same ripple pattern.
+   - Add a soft light pool on the water and a bloom/halo that grows with mist density.
+   - Give the paper some variation (seams, a darker top and bottom, slight unevenness) and tie its exposure to the light slider.
+   - Or bake the lantern and its light into the plates and animate only the flicker.
+2. **Fix the mask and depth edges.** Render the depth and alpha maps at full resolution with anti-aliased, slightly feathered edges, and dilate depth at eaves. Even better, render each light setting's sky in Cycles rather than swapping the sky in the browser.
+3. **Rebuild the moored boat's surfaces.**
+   - Roof: rough, weathered cedar boards or dull tile (roughness 0.7 or higher), with uneven rows and moss in the joints.
+   - Hull: a darker wet band at the waterline, scuffs and a contact shadow where it meets the water.
+   - Lanterns: vary size, hang and colour, and add tears, stains or crest characters.
+4. **Rework the water.**
+   - Layer ripples at several scales, fading with distance.
+   - Stretch reflections vertically and break the sky reflection into ripple-distorted streaks.
+   - Add a few more floating leaves and a little debris at the walls.
+   - Cut the bow-area noise.
+   - Add an algae or wet band along the stone walls in the plates.
+5. **Fix night and sky-lantern mode.**
+   - Give the night sky a gradient with a faint cloud layer.
+   - Vary sky-lantern size, brightness and drift, and add dim reflections in the water.
+   - Make fireflies vary in brightness and blur.
+6. **Reframe the passing-boat station for 390 px.** Anchor the crop so the passing boat stays in frame.
+7. **Make sunrise logical.** Dim or turn off most lanterns as the slider moves toward sunrise, and keep some cloud detail in the sky.
+8. **Lighten the rooms-section treatment.** Use a thinner gradient scrim and drop the full-scene blur so the canal stays readable behind the copy. Keep the mobile room card clear of the bow lantern.

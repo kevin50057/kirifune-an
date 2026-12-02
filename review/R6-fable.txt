@@ -1,0 +1,35 @@
+SCORE: 79
+Lighting & atmosphere: 85
+Water: 76
+Materials & surfaces: 78
+Architecture & props: 77
+The boat: 79
+Composition & camera: 82
+UI integration: 79
+
+What still breaks the illusion
+
+1. The prow lantern looks composited onto the plate. It is razor-sharp against a softer background, has perfectly even stripes with no hot core, and casts no matching reflection on the water under it or warm spill on the prow deck, which stays cold grey beside it. Visible in desk-bridge-scene, tod-desk-bridge-night-scene, desk-mid-canal-scene, m390-bridge-scene.
+2. Water at the bridge station is a flat dark slab. It carries a speckled, rain-streak noise pattern instead of ripples, and the arch, walls and bridge lanterns have no coherent mirror image. It reads as wet asphalt. Visible in desk-bridge-scene, tod-desk-bridge-night-scene, m390-bridge-scene (blocky sparkle patch mid-frame), tod-m390-bridge-sunrise-scene. The hero water is a full class better, so the drop is noticeable on scroll.
+3. Plate ghosting shows behind the content. In desk-rooms-ui there are translucent double-image lanterns on the right, a curved arc cutting through the 02 card, and a visibly blurred, upscaled background. In m390-rooms-ui the prow lantern and its arm collide with and show through the room card.
+4. Sky-lantern mode has stair-stepped silhouette edges where roofs meet the sky: left roofline in skylanterns-desk-bridge-scene, upper right in skylanterns-m390-bridge-scene. The sky lanterns are identical capsules that light nothing and have no reflections.
+5. Night skies are a flat saturated navy gradient with no stars, cloud or town glow, in tod-desk-bridge-night-scene, tod-m390-bridge-night-scene, tod-desk-hero-night-scene. They read as a CG backdrop.
+6. The boat roof reads as glossy solar panels: flat rectangles with blue specular patches, in desk-boat-closeup and desk-hero-scene. The mooring post is a perfect cylinder, the rails are uniform fresh lumber, and a blocky stepped pattern sits behind the cabin posts against the wall in desk-boat-closeup.
+7. Nothing meets the water convincingly. There is no waterline algae band, wet darkening or contact ripples on the hull or canal walls, just a hard clean line, in desk-water-closeup, desk-hero-scene, tod-desk-hero-sunrise-scene. The wall base switches to a second, obviously tiled cobble texture in tod-desk-bridge-sunrise-scene.
+8. The sunrise bridge view looks like a game engine: over-crisp wall normals, a dead water surface and uniformly clean walls under flat light, in tod-desk-bridge-sunrise-scene.
+9. Every paper lantern is the same striped, evenly emissive object and none clips or blooms as a camera exposure would. The facade lantern at top right of desk-hero-scene reads as an LED fitting.
+10. The architecture is too regular: identical fence modules, pristine straight eaves, and almost no lived-in clutter such as drainpipes, stains, signage variety or moss. The left bank in desk-hero-scene is near-black with no readable detail, and the left building in m390-bridge-scene is a black stacked-slab cut-out.
+
+What holds up: m390-hero-scene, desk-hero-scene and tod-m390-hero-sunrise-scene are convincing at a glance (mid-80s on their own), and both hero UI shots are well integrated. The score is pulled down by the bridge and prow stations, the sky-lantern edges and the rooms transition.
+
+To reach 90+
+
+1. Bake the prow, its lantern and the lantern's light into the Cycles plates, or at minimum render a matching water reflection, deck spill and depth-of-field softness for it. Give the lantern a hot core that clips, with bloom.
+2. Bring the bridge-station water up to hero standard: same ripple normals and scale, true mirrored plate reflections of arch, walls and lamps, and remove the streak noise from the water.
+3. Fix plate transitions: no visible double exposure between stations (warp or cut, not cross-dissolve), higher-resolution plates behind the rooms section, and keep the prow lantern clear of the cards on 390 px.
+4. Repair the depth-matte edges in sky-lantern mode with a feathered, dilated matte. Vary the sky lanterns in size, tilt and brightness, and add their reflections and a faint glow on the mist.
+5. Replace the night sky with a photographic one: faint stars, thin cloud, a warm horizon glow.
+6. Add waterline treatment everywhere: a dark wet band, algae, hull staining and soft contact ripples.
+7. Rework the boat roof as weathered cedar shingle or thatch with broken edges and no blue specular. Roughen and taper the post, and age the rails.
+8. Break the architectural repetition: lean, sag, stains, pipes, varied signage and lantern types, and lift the left-bank shadows slightly.
+9. Reduce wall normal strength and use one continuous wall texture in the sunrise plates.
