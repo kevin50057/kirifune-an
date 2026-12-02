@@ -489,7 +489,7 @@ void main(){
 const FLY_VERT = /* glsl */`
 attribute vec4 aSeed; attribute float aMir;
 uniform float uTime, uScale;
-varying float vB; varying float vMir;
+varying float vB; varying float vMir; varying float vSoft;
 void main(){
   float t = uTime * (0.22 + 0.2 * aSeed.w) + aSeed.z * 40.0;
   vec3 p = vec3(mix(-2.2, 2.2, aSeed.x), 0.4 + 1.5 * fract(aSeed.z * 7.3), mix(-21.0, 2.5, aSeed.y));
@@ -497,17 +497,71 @@ void main(){
   p.x = clamp(p.x, -2.35, 2.35); p.y = max(p.y, 0.12) * aMir;
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  vB = smoothstep(0.15, 1.0, sin(uTime * (0.9 + aSeed.w) + aSeed.z * 31.0)) * (aMir > 0.0 ? 1.0 : 0.4);   // 一明一滅，各有各的節奏
+  float dist = max(-mv.z, 0.5);
   vMir = aMir > 0.0 ? 0.0 : 1.0;
-  gl_PointSize = clamp(uScale * 0.066 / max(-mv.z, 0.5), 2.5, 30.0) * (1.0 + 1.6 * vMir);
+  // 景深：鏡頭對在七八公尺外，近的和很遠的都散成一團比較淡的光
+  float blur = clamp(abs(1.0 / dist - 1.0 / 7.5) * 5.0, 0.0, 1.0);
+  vSoft = blur;
+  float pulse = sin(uTime * (0.9 + aSeed.w) + aSeed.z * 31.0);
+  vB = smoothstep(0.1, 1.0, pulse) * mix(0.45, 1.0, fract(aSeed.w * 13.7)) * (aMir > 0.0 ? 1.0 : 0.22) / (1.0 + 2.2 * blur);
+  gl_PointSize = clamp(uScale * mix(0.045, 0.085, fract(aSeed.x * 17.3)) / dist, 2.5, 34.0) * (1.0 + 2.4 * blur) * (1.0 + 0.5 * vMir);
 }`;
 const FLY_FRAG = /* glsl */`
 precision highp float;
-uniform float uAlpha; varying float vB; varying float vMir;
+uniform float uAlpha; varying float vB; varying float vMir; varying float vSoft;
 void main(){
-  vec2 pc = (gl_PointCoord - 0.5) * 2.0; pc.x *= 1.0 + 3.2 * vMir;
-  float d = length(pc), g = (exp(-d * d * 7.0) + 0.35 * exp(-d * d * 1.6)) * (1.0 - smoothstep(0.75, 1.0, d));
-  gl_FragColor = vec4(vec3(0.74, 1.0, 0.36) * g * vB * uAlpha, 1.0);
+  vec2 pc = (gl_PointCoord - 0.5) * 2.0; pc.x *= 1.0 + 0.8 * vMir;
+  float d = length(pc), sharp = mix(7.0, 2.2, vSoft);
+  float g = (exp(-d * d * sharp) + 0.3 * exp(-d * d * 1.4)) * (1.0 - smoothstep(0.75, 1.0, d));
+  gl_FragColor = vec4(mix(vec3(0.78, 0.95, 0.42), vec3(0.95, 0.98, 0.6), exp(-d * d * 9.0)) * g * vB * uAlpha, 1.0);
+}`;
+
+// 天燈：一盞一盞從兩岸和橋後升起來，慢慢往上、順風飄。和螢火蟲一樣是真的立體的點：
+// 飛到屋頂後面會被擋住，水面下另有一份鏡像——那就是牠們在水裡的倒影
+const SKYL_VERT = /* glsl */`
+attribute vec4 aSeed; attribute float aMir;
+uniform float uTime, uScale, uCamY;
+varying float vMir, vFade, vSize, vSeed, vFlick;
+void main(){
+  float period = mix(70.0, 120.0, aSeed.w), ph = fract(uTime / period + aSeed.z);
+  float h = ph * period * mix(0.42, 0.7, fract(aSeed.w * 7.1));            // 升了多高（公尺）
+  vec3 p = vec3(mix(-11.0, 11.0, aSeed.x), 1.6 + h, mix(-95.0, -7.0, pow(aSeed.y, 0.8)));
+  p.x += h * mix(0.05, 0.22, fract(aSeed.z * 5.3)) + sin(uTime * 0.21 + aSeed.z * 40.0) * 0.35 * smoothstep(0.0, 8.0, h);
+  p.z += h * 0.1 + cos(uTime * 0.17 + aSeed.x * 30.0) * 0.3;
+  p.y *= aMir;
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float dist = max(-mv.z, 1.0);
+  vMir = aMir > 0.0 ? 0.0 : 1.0; vSeed = aSeed.z;
+  vFade = smoothstep(0.0, 0.035, ph) * (1.0 - smoothstep(0.82, 1.0, ph)) * exp(-dist * 0.006) * (aMir > 0.0 ? 1.0 : 0.3);
+  vFlick = 0.86 + 0.14 * sin(uTime * (5.0 + 4.0 * aSeed.w) + aSeed.x * 50.0) * sin(uTime * 1.7 + aSeed.y * 20.0);
+  float sz = uScale * 1.7 / dist;      // 點的邊長約 1.7 公尺：燈身 0.7 公尺，其餘留給光暈
+  vSize = sz;
+  gl_PointSize = clamp(sz, 3.0, 220.0) * (1.0 + 0.6 * vMir);
+}`;
+const SKYL_FRAG = /* glsl */`
+precision highp float;
+uniform float uAlpha, uTime; varying float vMir, vFade, vSize, vSeed, vFlick;
+void main(){
+  vec2 pc = (gl_PointCoord - 0.5) * 2.0; pc.y = -pc.y;
+  if (vMir > 0.5) { pc.y = -pc.y; pc.x += sin(pc.y * 9.0 + uTime * 1.3 + vSeed * 30.0) * 0.07; pc.x *= 1.5; }   // 倒影：上下顛倒、被水波扯得歪歪的
+  float d = length(pc);
+  vec3 col = vec3(1.0, 0.56, 0.2) * exp(-d * d * 5.5) * 0.3;        // 紙燈周圍的一圈霧光
+  if (vSize > 7.0 && vMir < 0.5) {
+    // 燈身：上寬下窄的紙筒，頂是圓的，底下開口，火在開口那裡
+    vec2 q = pc / 0.42; float y = q.y;
+    float w = mix(0.46, 0.8, smoothstep(-1.0, 0.35, y)) * sqrt(max(0.0, 1.0 - pow(max(y - 0.35, 0.0) / 0.65, 2.0)));
+    float aa = 2.4 / vSize, body = (1.0 - smoothstep(w - aa, w + aa, abs(q.x))) * smoothstep(-1.0 - aa, -1.0 + aa, y) * (1.0 - smoothstep(1.0 - aa, 1.0 + aa, y));
+    float flame = exp(-(q.x * q.x * 5.0 + (y + 0.85) * (y + 0.85) * 2.2));       // 底下的火把紙照得最亮
+    float round = sqrt(max(0.0, 1.0 - pow(q.x / max(w, 0.01), 2.0)));              // 圓筒：中間亮、兩側暗下去
+    float rib = 1.0 - 0.07 * smoothstep(0.75, 1.0, abs(fract(q.x / max(w, 0.01) * 1.5 + 0.5) * 2.0 - 1.0));   // 竹篾糊紙的接縫
+    vec3 paper = mix(vec3(0.82, 0.24, 0.05), vec3(1.0, 0.62, 0.2), clamp(0.25 + 0.75 * flame + 0.25 * (0.5 - y * 0.5), 0.0, 1.0));
+    paper = paper * (0.5 + 0.5 * round) * rib + vec3(1.0, 0.9, 0.62) * flame * 0.75;
+    col += paper * body * 0.9;
+  } else {
+    col += vec3(1.0, 0.62, 0.24) * exp(-d * d * (vMir > 0.5 ? 14.0 : 30.0)) * (vMir > 0.5 ? 0.5 : 1.1);
+  }
+  gl_FragColor = vec4(col * vFade * vFlick * uAlpha * (1.0 - smoothstep(0.85, 1.0, d)), 1.0);
 }`;
 
 // 雨：空中的雨絲是畫面上的三層細線（近的長而亮、遠的短而密）；真正的重點在水面——每一滴都丟進漣漪模擬，倒影被打碎
@@ -685,6 +739,14 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const flyMat = new THREE.ShaderMaterial({ vertexShader: FLY_VERT, fragmentShader: FLY_FRAG, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uAlpha: { value: 0 } } });
   const flies = new THREE.Points(flyGeo, flyMat); flies.frustumCulled = false;
   const flyScene = new THREE.Scene(); flyScene.add(flies);
+  const SKYL_N = 150, skylGeo = new THREE.BufferGeometry();
+  { const sd = new Float32Array(SKYL_N * 8), mr = new Float32Array(SKYL_N * 2), fr = mulberry(1203);
+    for (let i = 0; i < SKYL_N; i++) { const v = [fr(), fr(), fr(), fr()]; for (let k = 0; k < 2; k++) { sd.set(v, (i * 2 + k) * 4); mr[i * 2 + k] = k ? -1 : 1; } }
+    skylGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SKYL_N * 6), 3)); skylGeo.setAttribute('aSeed', new THREE.BufferAttribute(sd, 4)); skylGeo.setAttribute('aMir', new THREE.BufferAttribute(mr, 1)); }
+  const skylMat = new THREE.ShaderMaterial({ vertexShader: SKYL_VERT, fragmentShader: SKYL_FRAG, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uAlpha: { value: 0 }, uCamY: { value: 1 } } });
+  const skyl = new THREE.Points(skylGeo, skylMat); skyl.frustumCulled = false;
+  const skylScene = new THREE.Scene(); skylScene.add(skyl);
+  const lanterns = { k: 0, on: false, t0: 0 };
   const flySize = new THREE.Vector2();
   let set = null;          // { dev, p, meta, stations: [...沿水路排好], extra: {...}, prow }
   let ready = false;
@@ -1498,6 +1560,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     const flyA = (light.on && !light.solo ? clamp01((0.2 - light.tod) / 0.14) : 0) * (1 - clamp01(rain.k * 3));   // 螢火蟲只在深夜；下雨時躲起來
     if (flyA > 0.01 && !dbgCam && shared.uView.value < 0.5) { flyMat.uniforms.uAlpha.value = flyA; flyMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); flyMat.uniforms.uTime.value = time; renderer.render(flyScene, camera); }
     api.flies = +flyA.toFixed(2);
+    const skA = lanterns.k * (light.on ? clamp01((0.5 - light.tod) / 0.25) : 1);   // 天亮了就看不到了
+    if (skA > 0.01 && !dbgCam && shared.uView.value < 0.5 && !light.solo) { skylMat.uniforms.uAlpha.value = skA; skylMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); skylMat.uniforms.uTime.value = (moving ? time : 40) - lanterns.t0 + 40; renderer.render(skylScene, camera); }
     if (rain.k > 0.01 && !dbgCam && shared.uView.value < 0.5) { rainMat.uniforms.uRain.value = rain.k; fsMesh.material = rainMat; renderer.render(fsScene, fsCam); }
     stats.frames++;
   }
@@ -1541,6 +1605,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     const cut = advanceCamera(k);
     prowShow = lerp(prowShow, prowA, k);
     rain.k = lerp(rain.k, rain.on ? 1 : 0, 1 - Math.exp(-dt * 0.9)); if (!rain.on && rain.k < 0.004) rain.k = 0;
+    lanterns.k = lerp(lanterns.k, lanterns.on ? 1 : 0, 1 - Math.exp(-dt * 0.5)); if (!lanterns.on && lanterns.k < 0.004) lanterns.k = 0;
     shared.uMist.value = 0.62 + 0.22 * rain.k; shared.uRain.value = rain.k;
     const speed = cut ? 0 : Math.abs(camPos.z - zBefore) / Math.max(dt, 1e-3); api.speed = speed;
     if (simOK) {
@@ -1698,6 +1763,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     get light() { return { tod: +light.tod.toFixed(3), want: +light.want.toFixed(3), manual: light.manual, on: !!light.resolution, available: !!light.available, resolution: light.resolution || null, solo: light.solo, relit: stats.relitStations || 0 }; },
     // 拆解模式：view = 0 成品、1 深度、2 水面遮罩、3 漣漪模擬；solo = 只看其中一層光；wire = 疊上深度網格的線框
     stress(k = 1) { k = Math.max(0.5, Math.min(4, +k || 1)); if (k !== 1 && (quality.boost || 1) === 1) gov.keep = [prCap, quality.level]; if (k === 1 && gov.keep) { [prCap, quality.level] = gov.keep; gov.keep = null; } quality.boost = k; gov.slow = 0; gov.acc = gov.n = 0; resize(); return quality.pr; },   // 量測用：把畫布每邊像素放大 k 倍，看還剩多少餘裕
+    setLanterns(v) { lanterns.on = !!v; if (!moving) { lanterns.k = lanterns.on ? 1 : 0; if (ready) render(); } }, get lanterns() { return +lanterns.k.toFixed(2); },
     setRain(v) { rain.on = !!v && moving; }, get rain() { return +rain.k.toFixed(2); }, flies: 0,
     setView({ view = 0, solo = null, wire = false, peek: pk = false, px = null, shiftMeters = null, inspecting = false, split = null } = {}) {
       shared.uView.value = view; if (split != null) shared.uSplit.value = Math.min(1, Math.max(0, split)); light.solo = LAYERS.includes(solo) ? solo : null;

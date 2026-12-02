@@ -244,11 +244,15 @@ if (canal && dock) {
   const shift = $('#lab-shift');
   const view = { view: 0, solo: null, wire: false, peek: false, px: null, shiftMeters: null, split: 0.5 };
   const splitEl = $('#split');
-  const rainBtn = $('#rain-btn'); let raining = false;
-  rainBtn.hidden = mqReduce.matches;
-  function setRain(on) { raining = on; canal.setRain(on); rainBtn.setAttribute('aria-pressed', String(on)); rainBtn.setAttribute('aria-label', on ? '下雨：下雨中，按下停止' : '下雨：關閉中，按下開始下雨'); }
-  rainBtn.addEventListener('click', () => setRain(!raining));
-  mqReduce.addEventListener('change', (e) => { rainBtn.hidden = e.matches; if (e.matches) setRain(false); });
+  // 放天燈：把時間拉回深夜，天燈一盞盞升起來，螢火蟲也出來
+  const skyBtn = $('#sky-btn'); let skyOn = false;
+  function setSky(on) {
+    skyOn = on; canal.setLanterns(on); skyBtn.setAttribute('aria-pressed', String(on));
+    skyBtn.setAttribute('aria-label', on ? '天燈：已放起，按下收起並回到清晨' : '放天燈：回到深夜，看天燈升空');
+    skyBtn.querySelector('span').textContent = on ? '回到清晨' : '放天燈';
+    if (on) { setAuto(false); canal.setTod(0.07); todRange.value = 7; showTod(0.07); } else setAuto(true);
+  }
+  skyBtn.addEventListener('click', () => setSky(!skyOn));
   const stressBtn = $('#hud-stress'); let stressed = false;
   const setStress = (on) => { stressed = on; canal.stress(on ? 2 : 1); stressBtn.setAttribute('aria-pressed', String(on)); stressBtn.textContent = on ? '加壓中 ×2（再按還原）' : '畫布加壓 ×2'; };
   stressBtn.addEventListener('click', () => setStress(!stressed));
