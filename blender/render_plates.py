@@ -198,7 +198,7 @@ FLAT = {  # 沒有掃描材質可配的小東西：單色
     'noren_indigo': ((0.02, 0.03, 0.09), 0.9), 'noren_peach': ((0.46, 0.26, 0.2), 0.9), 'noren_mauve': ((0.33, 0.25, 0.3), 0.9), 'noren_cream': ((0.42, 0.38, 0.31), 0.9),
     'felt': ((0.075, 0.02, 0.018), 0.95),
 }
-LITMUL = {'glow_prow':3.2, 'glow_room': 0.3, 'glow_ember': 0.6}
+LITMUL = {'glow_prow':4.6, 'glow_room': 0.3, 'glow_ember': 0.6}
 _IMG = {}
 def tex_img(asset, kind, srgb=False):
     key = asset + kind

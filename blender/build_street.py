@@ -1191,8 +1191,9 @@ def prow():
     bar(pw(o1), pw(o2), 0.105, 0.018, 'oar', up=(0.15, 1, 0))
     # 船頭掛一盞小提燈：甲板、纜繩、槳都吃得到暖光，前景不再是一塊黑影
     heel = head - axis * .07
-    offsets = [(0., 0., 0.), (.13, .065, .016), (.27, .110, .034),
-               (.39, .121, .062), (.48, .108, .094), (.56, .078, .125)]
+    # 竹臂往船頭前方伸出去、壓得比較低：燈離水面近，它在平靜水面的鏡像才會落在畫面裡（原本的位置鏡像掉在畫面下緣之外）
+    offsets = [(0., 0., 0.), (.12, .070, .10), (.25, .115, .24),
+               (.37, .120, .40), (.46, .085, .55), (.53, .020, .675)]
     cane = [heel - across * span + np.array((0., rise, -forward))
             for span, rise, forward in offsets]
     for i, (start, end) in enumerate(zip(cane, cane[1:])):
@@ -1200,7 +1201,7 @@ def prow():
         segment = end - start
         cyl(start + .69 * segment, start + .74 * segment,
             .014 - .0013 * i, 'oar', n=9)
-    lc = cane[-1] - np.array((0., .32, 0.))
+    lc = cane[-1] - np.array((0., .48, 0.))
     cyl(cane[-1], lc + np.array((0., .115, 0.)), .003, 'rope', n=6)
     ribbed_lantern(tuple(lc), 0.068, 0.105, 9, 1.7, mat='glow_prow', dens=1.6, emis=dict(kind='chochin', seed=0.37, gain=0.95, ribs=9, u0=0.56, plain=True))
     for dy in (-0.105, 0.105): cyl((lc[0], lc[1] + dy - 0.006, lc[2]), (lc[0], lc[1] + dy + 0.006, lc[2]), 0.034, 'iron', n=14)
