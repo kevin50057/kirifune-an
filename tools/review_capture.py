@@ -4,10 +4,13 @@ ARGS=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe
 URL=os.environ.get("SITE_URL","http://127.0.0.1:8765/index.html"); OUT=sys.argv[1]; os.makedirs(OUT,exist_ok=True)
 READY='window.__canal && document.querySelector("#canal").classList.contains("ready")'
 HIDE="main,header,footer,.sound,.dock,.scene-toggle{visibility:hidden!important}"
-async def hold(pg,prog,extra=2500):
+async def hold(pg,prog,want,extra=2500):
     await pg.evaluate("p=>{clearInterval(window.__hold);window.__hold=setInterval(()=>__canal.setProgress(p),50)}",prog)
     await pg.wait_for_timeout(4000)
-    try: await pg.wait_for_function("(()=>{const b=__canal.info().leg,L=__canal.light;return __canal.speed<0.003&&(b<0.004||b>0.996)&&Math.abs(L.tod-L.want)<0.003&&(!L.on||L.relit>0)})()",timeout=120000)
+    # 先等鏡頭真的到了預定的那一站（displayStation），再等它停穩、光層到齊
+    try: await pg.wait_for_function("w=>__canal.info().displayStation===w",arg=want,timeout=240000)
+    except Exception: print("WRONG STATION",prog,want,await pg.evaluate("__canal.info().displayStation"))
+    try: await pg.wait_for_function("(()=>{const b=__canal.info().leg,L=__canal.light;return __canal.speed<0.003&&(b<0.004||b>0.996)&&Math.abs(L.tod-L.want)<0.003&&(!L.on||L.resolution==='full')})()",timeout=120000)
     except Exception: print("nosettle",prog)
     await pg.wait_for_timeout(extra)
 async def tod(pg,t,ms=3500):
@@ -33,13 +36,14 @@ async def main():
             await pg.wait_for_timeout(3000); await pg.screenshot(path=f"{OUT}/{name}-rooms-ui.png")
             await pg.evaluate("scrollTo(0,0)"); await pg.wait_for_timeout(6000)
             await pg.add_style_tag(content=HIDE)
-            await hold(pg,{"a":0,"b":0,"c":0}); await pg.screenshot(path=f"{OUT}/{name}-hero-scene.png")
+            await hold(pg,{"a":0,"b":0,"c":0},"hero"); print(name,"hero",await pg.evaluate("__canal.info().displayStation")); await pg.screenshot(path=f"{OUT}/{name}-hero-scene.png")
             await tod(pg,0.0); await pg.screenshot(path=f"{OUT}/tod-{name}-hero-night-scene.png")
             await tod(pg,1.0); await pg.screenshot(path=f"{OUT}/tod-{name}-hero-sunrise-scene.png")
             await pg.evaluate("__canal.setLanterns(true)"); await tod(pg,0.07,12000); await pg.screenshot(path=f"{OUT}/skylanterns-{name}-hero-scene.png")
             await pg.evaluate("__canal.setLanterns(false)"); await pg.evaluate("__canal.setTod(null)"); await pg.wait_for_function("__canal.lanterns===0",timeout=120000)
-            for tag,prog in ((("pass-boat",{"a":1,"b":0.12,"c":0}),("mid-canal",{"a":1,"b":0.62,"c":0}),("bridge",{"a":1,"b":1,"c":1})) if name=="desk" else (("pass-boat",{"a":1,"b":0.12,"c":0}),("bridge",{"a":1,"b":1,"c":1}))):
-                await hold(pg,prog); await pg.screenshot(path=f"{OUT}/{name}-{tag}-scene.png")
+            for tag,prog,want in ((("pass-boat",{"a":1,"b":0.12,"c":0},"b1"),("mid-canal",{"a":1,"b":0.62,"c":0},"b4"),("bridge",{"a":1,"b":1,"c":1},"c2")) if name=="desk" else (("pass-boat",{"a":1,"b":0.12,"c":0},"b1"),("bridge",{"a":1,"b":1,"c":1},"c4"))):
+                await hold(pg,prog,want); print(name,tag,await pg.evaluate("__canal.info().displayStation"),flush=True); await pg.screenshot(path=f"{OUT}/{name}-{tag}-scene.png")
+            print(name,'bridge tod at',await pg.evaluate("__canal.info().displayStation"),flush=True)
             await tod(pg,0.0); await pg.screenshot(path=f"{OUT}/tod-{name}-bridge-night-scene.png")
             await tod(pg,1.0); await pg.screenshot(path=f"{OUT}/tod-{name}-bridge-sunrise-scene.png")
             await pg.evaluate("__canal.setLanterns(true)"); await tod(pg,0.07,12000); await pg.screenshot(path=f"{OUT}/skylanterns-{name}-bridge-scene.png")
