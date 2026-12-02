@@ -164,6 +164,10 @@ main, .foot { position: relative; z-index: 1; }
 .room-no i { font-family: var(--serif); font-size: 22px; color: var(--amber); margin-right: 8px; letter-spacing: 0; }
 .room h3 { font-size: clamp(30px, 3vw, 40px); letter-spacing: .1em; }
 .room h3 span { font-style: italic; font-size: .62em; color: var(--mauve); letter-spacing: .02em; margin-left: 6px; }
+.room-details { width: 100%; }
+.room-details summary { display: none; }
+.room-details .room-desc { margin-bottom: 12px; }
+.room-book { display: contents; }
 .room-desc { color: var(--cream); }
 .room dl { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 12px 0; border-block: 1px solid var(--line); width: 100%; font-size: 14.5px; }
 .room dl div { display: flex; gap: 8px; }
@@ -329,6 +333,21 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .room-desc { font-size: 15px; line-height: 1.7; }
   .room dl { padding: 9px 0; font-size: 13.5px; }
   .room .btn { min-height: 44px; }
+  .room-details summary {
+    display: list-item;
+    cursor: pointer;
+    min-height: 44px;
+    padding: 11px 0;
+    color: var(--cream-2);
+    font-size: 14px;
+    border-block: 1px solid var(--line);
+  }
+  .room-details[open] .room-desc { margin: 8px 0 4px; }
+  .room-details dl { border-top: 0; }
+  .room-book { display: flex; width: 100%; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+  .room-book .price { font-size: 13px; }
+  .room-book .price b { font-size: 24px; }
+  .room-book .btn { padding-inline: 14px; }
   .room-list { row-gap: 46vh; }
   .hero h1 { font-size: clamp(40px, 11.5vw, 56px); }
   .lead { font-size: 15.5px; line-height: 1.75; margin-bottom: 18px; }

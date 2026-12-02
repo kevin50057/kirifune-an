@@ -4,6 +4,13 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const mqReduce = matchMedia('(prefers-reduced-motion: reduce)');
 document.documentElement.classList.add('js');
 
+const narrowRooms = matchMedia('(max-width: 760px)');
+function setRoomDetails() {
+  for (const details of $$('.room-details')) details.open = !narrowRooms.matches;
+}
+setRoomDetails();
+narrowRooms.addEventListener('change', setRoomDetails);
+
 const photoLink = $('#boat-photos-open');
 const photoDialog = $('#boat-photos');
 if (photoLink && typeof photoDialog?.showModal === 'function') {
