@@ -569,9 +569,11 @@ vec3 lanternCenter() {
 const SKYL_VERT = LANTERN_MOTION + /* glsl */`
 void main(){
   vec3 p = lanternCenter();
+  // Centre scattering at the burner inside the lower paper throat.
+  p.y -= .18 * aMir;
   vec4 mv = viewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(uScale * mix(1.9, 2.9, aSeed.x) * (aMir < 0. ? 1.5 : 1.) / max(-mv.z, 1.), 2., 90.);
+  gl_PointSize = clamp(uScale * mix(2.1, 3.15, aSeed.x) * (aMir < 0. ? 2.6 : 1.) / max(-mv.z, 1.), 2., 90.);
 }`;
 const SKYL_FRAG = /* glsl */`
 precision highp float;
@@ -579,12 +581,21 @@ uniform float uAlpha, uTime;
 varying float vFade, vFlick, vFog, vSeed, vMir;
 void main(){
   vec2 q = gl_PointCoord * 2. - 1.;
-  if (vMir < 0.) {q.x = q.x * 2.8 + .13 * sin(q.y * 17. + vSeed * 18.); q.y *= .89;}
-  float r2 = dot(q,q);
-  float halo = exp(-r2 * 5.) * .12 + exp(-r2 * 28.) * .30;
-  float ripple = .42 + .58 * pow(.5 + .5 * sin(q.y * 24. + sin(q.y*11. + vSeed*7.)*1.9 + uTime*.85),2.);
-  float strength = vFade * vFlick * uAlpha * (vMir > 0. ? 1. : .73 * ripple);
-  gl_FragColor = vec4(mix(vec3(.95,.50,.19), vec3(.68,.57,.42),vFog * .6) * halo * strength * (1. - smoothstep(.72,1.,r2)),1.);
+  vec3 light;
+  if (vMir < 0.) {
+    // A distant airborne source reflects on small, differently tilted facets.
+    q.x = q.x * 3.5 + .09 * sin(q.y * 12. + vSeed * 9. + .32 * uTime);
+    float veil = exp(-q.x*q.x*12. - q.y*q.y*3.);
+    float crests = .5 + .5*sin(q.y*39. + 2.4*sin(q.y*13.+vSeed*7.+uTime*.34) + vSeed*12.);
+    light = vec3(.93,.50,.19) * veil * (.08 + .84 * pow(crests,3.));
+  } else {
+    float rr = dot(q,q);
+    vec3 warmAir = vec3(.93,.39,.095) * exp(-rr*5.0) * .34;
+    vec3 innerGlow = vec3(1.0,.66,.30) * exp(-rr*23.) * .56;
+    vec3 flame = vec3(1.0,.91,.66) * exp(-rr*190.) * .80;
+    light = (warmAir + innerGlow + flame) * (1.-smoothstep(.72,1.,rr));
+  }
+  gl_FragColor = vec4(light*vFade*vFlick*uAlpha,1.);
 }`;
 const PAPER_VERT = LANTERN_MOTION + /* glsl */`
 attribute float aPanel;
@@ -617,17 +628,22 @@ varying float vPanel, vSide, vFold, vFade, vFlick, vFog, vSeed, vMir;
 void main(){
   if (vMir < 0.) discard;
   float h = clamp((vLocal.y + .32) / .71, 0., 1.);
-  float hot = 1. / (1. + 8. * h * h);
-  float seam = 1. - smoothstep(.016, .085, abs(fract(vFold) - .5));
-  float fib = .025 * sin(vLocal.x*53. + vLocal.y*27. + vSeed * 11.)
-            + .013 * sin(vLocal.z*67. - vLocal.y*42.);
-  vec3 paper = mix(vec3(.94,.44,.18),vec3(1.28,.95,.57), hot);
-  paper *= (.89+.13*vSide + fib) * (1.-.10*seam) * mix(.91,1.12,vSeed);
-  vec3 color = vPanel > 1.5 ? vec3(1.,.85,.43) * vFlick :
-               vPanel > .5 ? vec3(.38,.19,.075) : paper;
-  color = mix(color, vec3(.43,.40,.39), vFog * .53);
-  float edge = mix(.62, 1., smoothstep(.06,.62,abs(vSide)));
-  float alpha = clamp(edge * 1.16 * vFade * uAlpha,0.,1.);
+  // Rice paper transmits most strongly near the burner. A small off-centre source
+  // preserves the shadowed shoulder and the crease on each hand-folded panel.
+  float radial = length(vLocal.xz - vec2(.033,-.020));
+  float dh = vLocal.y + .22;
+  float hot = .068 / (.030 + radial*radial + dh*dh*1.53);
+  float seam = 1. - smoothstep(.022,.11,abs(fract(vFold)-.5));
+  float fold = sin(6.2831853*vFold + 1.3*h);
+  float fibers = .030*sin(vLocal.x*51.+vLocal.y*22.+vSeed*19.)
+               + .018*sin(vLocal.z*59.-vLocal.y*47.);
+  vec3 shade = mix(vec3(.40,.145,.075),vec3(.64,.27,.11),vSeed);
+  vec3 light = shade + vec3(1.0,.86,.55)*hot*vFlick;
+  light *= (.79+.21*vSide+fibers+.044*fold)*(1.-.17*seam);
+  vec3 color = vPanel>1.5 ? vec3(1.4,1.19,.74)*vFlick :
+               vPanel>.5 ? vec3(.32,.15,.062) : light;
+  color = mix(color,vec3(.48,.41,.38),vFog*.37);
+  float alpha = clamp(1.52*vFade*uAlpha,0.,.94);
   gl_FragColor = vec4(color,alpha);
 }`;
 
@@ -847,8 +863,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     shellRing(.17,.224,.325,.184,0);
     shellRing(.325,.184,.39,.09,0);
     shellRing(.39,.09,.398,0,0);
-    shellRing(-.33,.024,-.25,.036,2);
-    shellRing(-.25,.036,-.18,0,2);
+    shellRing(-.35,.035,-.27,.048,2);
+    shellRing(-.27,.048,-.17,0,2);
     paperGeo.setIndex(indices);
     paperGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
     paperGeo.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
@@ -1662,6 +1678,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       renderer.clearDepth();
       B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
     }
+    const skA = lanterns.k * (light.on ? clamp01((0.3 - light.tod) / 0.15) : 1);   // 天亮了就看不到了
+    if (skA > 0.01 && !dbgCam && shared.uView.value < 0.5 && !light.solo) { skylMat.uniforms.uAlpha.value = skA; skylMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); skylMat.uniforms.uTime.value = (moving ? time : 40) - lanterns.t0 + 40; renderer.render(skylScene, camera); }
     if (SHOW_PROW && api.prowVisible !== false && sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
       const pr = set.prowCamera, b = pr.box, sx = pr.tan * pr.aspect / (viewTan * camera.aspect), sy = pr.tan / viewTan;
       const yaw = Math.atan2(lookAt.x - eye.x, eye.z - lookAt.z), yaw0 = Math.atan2(camTgt.x - camPos.x, camPos.z - camTgt.z);
@@ -1702,8 +1720,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     const flyA = (light.on && !light.solo ? clamp01((0.2 - light.tod) / 0.14) : 0) * (1 - clamp01(rain.k * 3));   // 螢火蟲只在深夜；下雨時躲起來
     if (flyA > 0.01 && !dbgCam && shared.uView.value < 0.5) { flyMat.uniforms.uAlpha.value = flyA; flyMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); flyMat.uniforms.uTime.value = time; renderer.render(flyScene, camera); }
     api.flies = +flyA.toFixed(2);
-    const skA = lanterns.k * (light.on ? clamp01((0.3 - light.tod) / 0.15) : 1);   // 天亮了就看不到了
-    if (skA > 0.01 && !dbgCam && shared.uView.value < 0.5 && !light.solo) { skylMat.uniforms.uAlpha.value = skA; skylMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); skylMat.uniforms.uTime.value = (moving ? time : 40) - lanterns.t0 + 40; renderer.render(skylScene, camera); }
+
     if (rain.k > 0.01 && !dbgCam && shared.uView.value < 0.5) { rainMat.uniforms.uRain.value = rain.k; fsMesh.material = rainMat; renderer.render(fsScene, fsCam); }
     stats.frames++;
   }

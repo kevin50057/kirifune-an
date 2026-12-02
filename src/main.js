@@ -211,6 +211,27 @@ if (canal) {
 
 /* ---------- 光線與拆解 ---------- */
 if (canal && dock) {
+  const sceneToggle = dock.querySelector('.scene-toggle');
+  function showSceneTools(open) {
+    if (!open) {
+      if (!lab.hidden) setLab(false);
+      if (!todBox.hidden) closeTimeControl();
+    }
+    sceneToggle.setAttribute('aria-expanded', String(open));
+    dock.classList.toggle('scene-open', open);
+  }
+  const closeTimeControl = () => open(todBtn, todBox, false);
+  sceneToggle.addEventListener('click', () => showSceneTools(!dock.classList.contains('scene-open')));
+  dock.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && dock.classList.contains('scene-open') && lab.hidden && todBox.hidden) {
+      showSceneTools(false);
+      sceneToggle.focus();
+    }
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!dock.contains(event.target) && dock.classList.contains('scene-open')) showSceneTools(false);
+  });
+
   const todBtn = $('#tod-btn'), todRange = $('#tod-range'), todAuto = $('#tod-auto'), todClock = $('#tod-clock');
   const labBtn = $('#lab-btn'), labNote = $('#lab-note'), labWire = $('#lab-wire');
   // 時段對到鐘點：03:40 深夜 → 06:40 日出（六點十分解纜）
