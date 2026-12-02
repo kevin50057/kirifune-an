@@ -969,7 +969,7 @@ if os.environ.get('CONTACT', '1') == '1':
     WL.new(cmath('ADD', meniscus, ring), cb.inputs['Height']); WL.new(surface_slope.outputs['Normal'], cb.inputs['Normal']); WL.new(cb.outputs['Normal'], wb.inputs['Normal'])
     dust = WN.new('ShaderNodeTexNoise'); dust.inputs['Scale'].default_value = 7.0; dust.inputs['Detail'].default_value = 3.0; WL.new(wg.outputs['Position'], dust.inputs['Vector'])
     film = cmath('MULTIPLY', cmath('POWER', math.exp(-1 / 0.07), d_any), cmath('MULTIPLY', dust.outputs['Fac'], float(os.environ.get('SCUM', 0.5))), clamp=True)   # 牆腳、船邊的浮塵
-    WL.new(cmath('ADD', film, wb.inputs['Roughness'].default_value), wb.inputs['Roughness'])
+    WL.new(cmath('ADD', film, rough.outputs[0]), wb.inputs['Roughness'])   # 浮塵加在風吹粗糙之上（之前直接加在常數上，把 gust 的連線蓋掉了）
     scum = WN.new('ShaderNodeMix'); scum.data_type = 'RGBA'; scum.inputs[6].default_value = wb.inputs['Base Color'].default_value; scum.inputs[7].default_value = (0.045, 0.05, 0.036, 1)
     WL.new(film, scum.inputs[0]); WL.new(scum.outputs[2], wb.inputs['Base Color'])
     print('water contact field', cw_, ch_, 'posts', len(MOORING_POSTS))
