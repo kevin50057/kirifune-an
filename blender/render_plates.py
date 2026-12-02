@@ -331,6 +331,12 @@ def make_pbr():
                     mpv = N.new('ShaderNodeMapping'); mpv.inputs['Scale'].default_value = (11.0, 11.0, 0.8); L.new(geo.outputs['Position'], mpv.inputs[0])
                     nzv = N.new('ShaderNodeTexNoise'); nzv.inputs['Scale'].default_value = 1.0; nzv.inputs['Detail'].default_value = 2.0; L.new(mpv.outputs[0], nzv.inputs['Vector'])
                     ma2 = N.new('ShaderNodeMath'); ma2.operation = 'MULTIPLY_ADD'; ma2.inputs[1].default_value = -float(os.environ.get('WET_TONGUE', 0.2)); L.new(nzv.outputs[0], ma2.inputs[0]); L.new(ma.outputs[0], ma2.inputs[2]); ma = ma2
+                swell = float(os.environ.get('WET_SWELL', 0.5)) if wet == 1 else 0
+                if swell > 0:   # R8: 濕線高低也隨牆面大段起伏（排水口、滲水處高，風口低），不是沿岸等高的一條
+                    mps_ = N.new('ShaderNodeMapping'); mps_.inputs['Scale'].default_value = (0.42, 0.42, 0.06); L.new(geo.outputs['Position'], mps_.inputs[0])
+                    nsw = N.new('ShaderNodeTexNoise'); nsw.inputs['Scale'].default_value = 1.0; nsw.inputs['Detail'].default_value = 1.5; L.new(mps_.outputs[0], nsw.inputs['Vector'])
+                    sw2 = N.new('ShaderNodeMath'); sw2.operation = 'MULTIPLY_ADD'; sw2.inputs[1].default_value = -swell; L.new(nsw.outputs[0], sw2.inputs[0]); L.new(ma.outputs[0], sw2.inputs[2])
+                    sw3 = N.new('ShaderNodeMath'); sw3.operation = 'ADD'; sw3.inputs[1].default_value = 0.5 * swell; L.new(sw2.outputs[0], sw3.inputs[0]); ma = sw3
                 top = float(os.environ.get('WET_TOP', 0.36)) if wet == 1 else 0.16
                 mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.11; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
                 mg = N.new('ShaderNodeMapRange'); mg.inputs['From Min'].default_value = top - 0.3; mg.inputs['From Max'].default_value = top - 0.12; L.new(ma.outputs[0], mg.inputs['Value'])   # 0 青苔 → 1 無
@@ -340,6 +346,9 @@ def make_pbr():
                 rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.52)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
                 if wet == 1:   # 貼水那幾公分：一層暗綠、滑溜的藻膜，上緣不齊
                     sz_ = N.new('ShaderNodeMath'); sz_.operation = 'MULTIPLY_ADD'; sz_.inputs[1].default_value = -0.05; L.new(nz.outputs[0], sz_.inputs[0]); L.new(sp.outputs['Z'], sz_.inputs[2])
+                    if swell > 0:   # 藻膜上緣跟著同一段起伏走，幅度小一些
+                        sz2 = N.new('ShaderNodeMath'); sz2.operation = 'MULTIPLY_ADD'; sz2.inputs[1].default_value = -0.3 * swell; L.new(nsw.outputs[0], sz2.inputs[0]); L.new(sz_.outputs[0], sz2.inputs[2])
+                        sz_ = N.new('ShaderNodeMath'); sz_.operation = 'ADD'; sz_.inputs[1].default_value = 0.15 * swell; L.new(sz2.outputs[0], sz_.inputs[0])
                     sl_ = N.new('ShaderNodeMapRange'); sl_.inputs['From Min'].default_value = -0.01; sl_.inputs['From Max'].default_value = 0.05; L.new(sz_.outputs[0], sl_.inputs['Value'])   # 0 藻膜 → 1 無
                     si_ = N.new('ShaderNodeMath'); si_.operation = 'SUBTRACT'; si_.inputs[0].default_value = 1.0; L.new(sl_.outputs[0], si_.inputs[1])
                     sm_ = N.new('ShaderNodeMix'); sm_.data_type = 'RGBA'; sm_.blend_type = 'MULTIPLY'; sm_.inputs[7].default_value = (0.42, 0.5, 0.32, 1); L.new(si_.outputs[0], sm_.inputs[0]); L.new(col, sm_.inputs[6]); col = sm_.outputs[2]
@@ -799,7 +808,7 @@ while _x < 15.0:
     _m.materials.append(bpy.data.materials['far%d' % int(_x * 10)]); bpy.context.collection.objects.link(bpy.data.objects.new('roof', _m))
     _x += _w
 bpy.ops.mesh.primitive_plane_add(size=1, location=(0.42, 30, 0.0)); wat = bpy.context.active_object; wat.name = 'water'; wat.scale = (CANAL * 2 + 0.86, 96, 1)   # 靜止的鏡面水：漣漪由網頁端即時扭曲
-wm_ = bpy.data.materials.new('water'); wb = principled(wm_); wb.inputs['Base Color'].default_value = (0.012, 0.016, 0.014, 1); wb.inputs['Roughness'].default_value = float(os.environ.get('WROUGH', 0.08))
+wm_ = bpy.data.materials.new('water'); wb = principled(wm_); wb.inputs['Base Color'].default_value = (0.012, 0.016, 0.014, 1); wb.inputs['Roughness'].default_value = float(os.environ.get('WROUGH', 0.03))
 try: wb.inputs['IOR'].default_value = 1.33; wb.inputs['Specular IOR Level'].default_value = 0.5
 except Exception: pass
 WN = wm_.node_tree.nodes; WL = wm_.node_tree.links; wg = WN.new('ShaderNodeNewGeometry'); wmp = WN.new('ShaderNodeMapping'); wmp.inputs['Scale'].default_value = (1.0, 0.55, 1.0); WL.new(wg.outputs['Position'], wmp.inputs[0])
@@ -808,12 +817,25 @@ wn1 = WN.new('ShaderNodeTexNoise'); wn1.inputs['Scale'].default_value = 5.0; wn1
 wmp2 = WN.new('ShaderNodeMapping'); wmp2.inputs['Scale'].default_value = (1.0, 0.4, 1.0); WL.new(wg.outputs['Position'], wmp2.inputs[0])
 wn0 = WN.new('ShaderNodeTexNoise'); wn0.inputs['Scale'].default_value = 1.6; wn0.inputs['Detail'].default_value = 2.0; WL.new(wmp2.outputs[0], wn0.inputs['Vector'])
 wn2 = WN.new('ShaderNodeTexNoise'); wn2.inputs['Scale'].default_value = 19.0; wn2.inputs['Detail'].default_value = 2.0; WL.new(wmp.outputs[0], wn2.inputs['Vector'])
+# R8: the cm-scale ripples resolve only near the lens. Further out they fall under a pixel and the
+# denoiser leaves them as grain on a grey sheet, so they fade with the camera distance (WFAR m, 0 = off).
+WFAR = float(os.environ.get('WFAR', 9))
+def fine_amp(k):
+    if WFAR <= 0: return k
+    cd_ = WN.new('ShaderNodeCameraData'); fr_ = WN.new('ShaderNodeMapRange'); fr_.interpolation_type = 'SMOOTHSTEP'
+    fr_.inputs['From Min'].default_value = WFAR * 0.35; fr_.inputs['From Max'].default_value = WFAR
+    fr_.inputs['To Min'].default_value = k; fr_.inputs['To Max'].default_value = k * float(os.environ.get('WFAR_MIN', 0.15))
+    WL.new(cd_.outputs['View Distance'], fr_.inputs['Value']); return fr_.outputs['Result']
+def madd(node, k):
+    v_ = fine_amp(k)
+    if isinstance(v_, float): node.inputs[1].default_value = v_
+    else: WL.new(v_, node.inputs[1])
 wa1 = WN.new('ShaderNodeMath'); wa1.operation = 'MULTIPLY_ADD'; wa1.inputs[1].default_value = float(os.environ.get('WLOW', 1.2)); WL.new(wn0.outputs[0], wa1.inputs[0]); WL.new(wn1.outputs[0], wa1.inputs[2])
-wa2 = WN.new('ShaderNodeMath'); wa2.operation = 'MULTIPLY_ADD'; wa2.inputs[1].default_value = float(os.environ.get('WFINE', 0.5)); WL.new(wn2.outputs[0], wa2.inputs[0]); WL.new(wa1.outputs[0], wa2.inputs[2])
+wa2 = WN.new('ShaderNodeMath'); wa2.operation = 'MULTIPLY_ADD'; madd(wa2, float(os.environ.get('WFINE', 0.5))); WL.new(wn2.outputs[0], wa2.inputs[0]); WL.new(wa1.outputs[0], wa2.inputs[2])
 if float(os.environ.get('WFINE2', 0.25)) > 0:   # 再細一層的小波（幾公分）：燈的倒影被它拉成一道碎光，天光倒影的邊不再是一整塊
     wmp3 = WN.new('ShaderNodeMapping'); wmp3.inputs['Scale'].default_value = (1.0, 0.45, 1.0); wmp3.inputs['Rotation'].default_value = (0, 0, 0.35); WL.new(wg.outputs['Position'], wmp3.inputs[0])
     wn3 = WN.new('ShaderNodeTexNoise'); wn3.inputs['Scale'].default_value = float(os.environ.get('WFINE2_SCALE', 52.0)); wn3.inputs['Detail'].default_value = 2.0; WL.new(wmp3.outputs[0], wn3.inputs['Vector'])
-    wa3 = WN.new('ShaderNodeMath'); wa3.operation = 'MULTIPLY_ADD'; wa3.inputs[1].default_value = float(os.environ.get('WFINE2', 0.25)); WL.new(wn3.outputs[0], wa3.inputs[0]); WL.new(wa2.outputs[0], wa3.inputs[2]); wa2 = wa3
+    wa3 = WN.new('ShaderNodeMath'); wa3.operation = 'MULTIPLY_ADD'; madd(wa3, float(os.environ.get('WFINE2', 0.25))); WL.new(wn3.outputs[0], wa3.inputs[0]); WL.new(wa2.outputs[0], wa3.inputs[2]); wa2 = wa3
 wbp = WN.new('ShaderNodeBump'); wbp.inputs['Strength'].default_value = float(os.environ.get('WAVE', 0.09)); wbp.inputs['Distance'].default_value = 0.02; WL.new(wa2.outputs[0], wbp.inputs['Height']); WL.new(wbp.outputs[0], wb.inputs['Normal'])
 # Sheltered water on either bank and in the foreground stays calm. A narrow
 # breeze issues from the arch into the open channel; its footprint is in metres.
@@ -839,12 +861,14 @@ rough_patch = WN.new('ShaderNodeTexNoise')
 rough_patch.inputs['Scale'].default_value = 0.82
 rough_patch.inputs['Detail'].default_value = 1.8
 WL.new(wmp2.outputs[0], rough_patch.inputs['Vector'])
+arch_reach = WN.new('ShaderNodeMath'); arch_reach.operation = 'MULTIPLY'; arch_reach.inputs[1].default_value = float(os.environ.get('WIND_ARCH', 0.35))
+WL.new(reach.outputs[0], arch_reach.inputs[0])   # R8: the pool in front of the arch carries the bridge's mirror image
 gust = WN.new('ShaderNodeMath')
 gust.operation = 'MULTIPLY'
-WL.new(reach.outputs[0], gust.inputs[0])
+WL.new(arch_reach.outputs[0], gust.inputs[0])
 WL.new(rough_patch.outputs['Fac'], gust.inputs[1])
 rough = WN.new('ShaderNodeMath'); rough.operation = 'MULTIPLY_ADD'
-rough.inputs[1].default_value = 0.105
+rough.inputs[1].default_value = float(os.environ.get('WGUSTR', 0.03))
 rough.inputs[2].default_value = wb.inputs['Roughness'].default_value
 WL.new(gust.outputs[0], rough.inputs[0]); WL.new(rough.outputs[0], wb.inputs['Roughness'])
 breeze = WN.new('ShaderNodeMath'); breeze.operation = 'MULTIPLY_ADD'
@@ -931,6 +955,13 @@ if os.environ.get('CONTACT', '1') == '1':
         return n_.outputs[0]
     d_any, d_near = csep.outputs[0], csep.outputs[1]
     meniscus = cmath('POWER', math.exp(-1 / 0.022), d_any)                      # 貼著物體兩三公分內拉高
+    if float(os.environ.get('MENISCUS', 0.35)) < 1:   # R8: along the quay the even meniscus mirrored the bright sky as one ruled line; it comes and goes with the stone
+        mwob = WN.new('ShaderNodeTexNoise'); mwob.inputs['Scale'].default_value = 1.3; mwob.inputs['Detail'].default_value = 2.0; WL.new(wg.outputs['Position'], mwob.inputs['Vector'])
+        mgate = WN.new('ShaderNodeMapRange'); mgate.interpolation_type = 'SMOOTHSTEP'; mgate.inputs['From Min'].default_value = 0.4; mgate.inputs['From Max'].default_value = 0.68
+        mgate.inputs['To Min'].default_value = 0.0; mgate.inputs['To Max'].default_value = float(os.environ.get('MENISCUS', 0.35)); WL.new(mwob.outputs['Fac'], mgate.inputs['Value'])
+        near_obj = WN.new('ShaderNodeMapRange'); near_obj.inputs['From Min'].default_value = 0.03; near_obj.inputs['From Max'].default_value = 0.12; near_obj.inputs['To Min'].default_value = 1.0; near_obj.inputs['To Max'].default_value = 0.0
+        WL.new(d_near, near_obj.inputs['Value'])   # hull and posts keep their full meniscus
+        meniscus = cmath('MULTIPLY', meniscus, cmath('MAXIMUM', mgate.outputs['Result'], near_obj.outputs['Result']))
     ring = cmath('MULTIPLY', cmath('SINE', cmath('MULTIPLY', d_near, math.tau / 0.085)), cmath('POWER', math.exp(-1 / 0.2), d_near))
     wob = WN.new('ShaderNodeTexNoise'); wob.inputs['Scale'].default_value = 2.6; wob.inputs['Detail'].default_value = 1.0; WL.new(wg.outputs['Position'], wob.inputs['Vector'])
     ring = cmath('MULTIPLY', ring, cmath('MULTIPLY', wob.outputs['Fac'], float(os.environ.get('RINGS', 0.5))))      # 幾圈不完整、深淺不一的小波
@@ -960,6 +991,12 @@ def fmul(a_sock, b_sock, k):
     s_ = FN.new('ShaderNodeMath'); s_.operation = 'MULTIPLY'; s_.inputs[1].default_value = k; FL.new(m_.outputs[0], s_.inputs[0]); return s_.outputs[0]
 # 貼著水面半公尺是濃的、一團一團；往上是薄薄一層到處都有的霧（提燈在裡面才有光暈、遠處才退得掉）
 lo_ = fmul(fexp(1 / 0.45), fnoise(0.35, 0.15, 1.9), FOGD * float(os.environ.get('FOGLOW', 5.0)))
+if float(os.environ.get('FOG_GLOSSY', 0)) > 0:
+    # R8: a mirror ray skims the water for its whole length, inside the half metre of dense mist that a
+    # direct view of the bridge passes over. That buried the arch's reflection; the ground layer is thinner along it.
+    lp_ = FN.new('ShaderNodeLightPath'); gk_ = FN.new('ShaderNodeMath'); gk_.operation = 'MULTIPLY_ADD'
+    gk_.inputs[1].default_value = -float(os.environ['FOG_GLOSSY']); gk_.inputs[2].default_value = 1.0; FL.new(lp_.outputs['Is Glossy Ray'], gk_.inputs[0])
+    lg_ = FN.new('ShaderNodeMath'); lg_.operation = 'MULTIPLY'; FL.new(lo_, lg_.inputs[0]); FL.new(gk_.outputs[0], lg_.inputs[1]); lo_ = lg_.outputs[0]
 hi_ = fmul(fexp(1 / 4.0), fnoise(0.12, 0.6, 1.4), FOGD * 1.1)
 dd = FN.new('ShaderNodeMath'); dd.operation = 'ADD'; FL.new(lo_, dd.inputs[0]); FL.new(hi_, dd.inputs[1])
 dd2 = FN.new('ShaderNodeMath'); dd2.operation = 'ADD'; dd2.inputs[1].default_value = FOGD * 0.15; FL.new(dd.outputs[0], dd2.inputs[0]); dd = dd2
