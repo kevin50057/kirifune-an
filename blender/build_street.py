@@ -715,14 +715,15 @@ def bridge():
         bot.append((x, math.sqrt(max(r * r - x * x, 0)) if abs(x) < r else 0.0, zf)); top.append((x, deck(x), zf))
     grid(bot + top, n, 1, 'stone_front', 9.2, 2.0)                      # 砌石的拱肩
     # 凸出的拱石圈：一塊一塊，拱心石略大
-    nv_ = 15; R1 = r + 0.36; zv = zf + 0.09
+    nv_ = 15; R1 = r + 0.36; zv = zf + 0.09; VR = random.Random(77)
     for i in range(nv_):
-        t0, t1 = math.pi * i / nv_ + 0.006, math.pi * (i + 1) / nv_ - 0.006
-        Ro = R1 + (0.08 if i == nv_ // 2 else 0.0)
-        piece('stone_vous')
+        t0, t1 = math.pi * i / nv_ + 0.011, math.pi * (i + 1) / nv_ - 0.011
+        Ro = R1 + (0.08 if i == nv_ // 2 else 0.0) + VR.uniform(-0.03, 0.03); zv = zf + 0.09 + VR.uniform(-0.02, 0.025)   # 每一塊拱石凸出多少、切得多長都不一樣
+        piece('stone_vous', 0.3); CUR['tone'] = VR.uniform(0.8, 1.25)
         quad((r * math.cos(t1), r * math.sin(t1), zv), (r * math.cos(t0), r * math.sin(t0), zv), (Ro * math.cos(t0), Ro * math.sin(t0), zv), (Ro * math.cos(t1), Ro * math.sin(t1), zv), 'stone_vous')
         quad((Ro * math.cos(t1), Ro * math.sin(t1), zv), (Ro * math.cos(t0), Ro * math.sin(t0), zv), (Ro * math.cos(t0), Ro * math.sin(t0), zf), (Ro * math.cos(t1), Ro * math.sin(t1), zf), 'stone_vous', dens=0.6)
         piece_end()
+    zv = zf + 0.09
     # 拱腹（潮濕、較暗）
     pts = []
     for zz in (zb, zv):

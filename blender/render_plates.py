@@ -64,11 +64,11 @@ def bend_house(cx, cz, width, yaw, seed):
         return local(front+inset-(Y0-h)*.20,h,z)
     for (z0,i0),(z1,i1) in zip(ends,ends[1:]):
         t0,t1=rim(z0,i0,Y0),rim(z1,i1,Y0)
-        quad(rim(z0,i0,-.18),rim(z1,i1,-.18),t1,t0,'stone_canal')
+        quad(rim(z0,i0,-.18),rim(z1,i1,-.18),t1,t0,'stone_cope')
         quad(t0,t1,local(rear,Y0,z1),local(rear,Y0,z0),'stone_pave')
         bar(t0,t1,.15,.08,'stone_cope')
     for z,inset in (ends[0],ends[-1]):
-        quad(rim(z,inset,-.18),local(rear,-.18,z),local(rear,Y0,z),rim(z,inset,Y0),'stone_canal')
+        quad(rim(z,inset,-.18),local(rear,-.18,z),local(rear,Y0,z),rim(z,inset,Y0),'stone_cope')
     for generator, state in zip((R, RX, RC), original_states):
         generator.setstate(state)
     ATL[0], ZONE[0], SET[0], VAR[0], CUR['tone'] = old_atlas, old_zone, old_set, old_variation, old_tone
@@ -286,9 +286,9 @@ def make_pbr():
                 top = 0.3 if wet == 1 else 0.16
                 mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.16; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
                 mg = N.new('ShaderNodeMapRange'); mg.inputs['From Min'].default_value = top - 0.3; mg.inputs['From Max'].default_value = top - 0.12; L.new(ma.outputs[0], mg.inputs['Value'])   # 0 青苔 → 1 無
-                wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.6, 0.6, 0.55, 1)
+                wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.47, 0.48, 0.43, 1)
                 inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(mr.outputs[0], inv.inputs[1]); L.new(inv.outputs[0], wm.inputs[0]); L.new(col, wm.inputs[6])
-                am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.66, 0.8, 0.46)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
+                am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.56, 0.8, 0.36)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
                 rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.5)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
             if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
                 g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
@@ -491,7 +491,7 @@ def canal_walls():   # 護岸：一整面掃描的日式石牆，網格細到 2 
         l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
         ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
         me.materials.append(mats['stone_canal']); ob = bpy.data.objects.new('cwall%d' % k, me); bpy.context.collection.objects.link(ob)
-        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.strength = float(os.environ.get('WALLD', 0.055)); md.mid_level = 0.5
+        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.strength = float(os.environ.get('WALLD', 0.042)); md.mid_level = 0.5
         b = len(LEAF_V); xw = s_ * (CANAL - 0.012); LEAF_V.extend([(xw, yb, za), (xw, yb, zb), (xw, yt, zb), (xw, yt, za)]); LEAF_F.append((b, b + 1, b + 2, b + 3))
     print('canal walls', len(SPANS))
 def bridge_faces():   # 橋的兩個立面：和護岸同一種石頭、同樣照位移圖推出凹凸，拱洞挖掉
@@ -518,7 +518,7 @@ def bridge_faces():   # 橋的兩個立面：和護岸同一種石頭、同樣�
         l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
         ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.ones(len(co) * 4, dtype=np.float32))
         me.materials.append(mats['stone_canal']); ob = bpy.data.objects.new('bface%d' % k, me); bpy.context.collection.objects.link(ob)
-        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.direction = 'Y'; md.strength = -facing * float(os.environ.get('WALLD', 0.055)); md.mid_level = 0.5
+        md = ob.modifiers.new('relief', 'DISPLACE'); md.texture = dt; md.texture_coords = 'UV'; md.uv_layer = 'disp'; md.direction = 'Y'; md.strength = -facing * float(os.environ.get('WALLD', 0.042)); md.mid_level = 0.5
     print('bridge faces')
 _MC, _BASE, EXTRA = {}, {}, []
 def load_model(name):   # 匯入一次，之後每次擺放都是同一份網格的分身（不佔額外記憶體）
