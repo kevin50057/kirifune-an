@@ -739,6 +739,10 @@ void main(){
   vec3 add = lift(light * uWLan.x * uExpo);
   vec2 v = gl_FragCoord.xy / uRes - vec2(0.5, 0.56); v.x *= clamp(uAspect, 0.75, 1.3);
   add *= 1.0 - 0.3 * smoothstep(0.32, 1.0, length(v) * 1.35);
+  // Inside the boat silhouette the underlying linear radiance is known. A bright
+  // paper shade has less headroom for bloom than the surrounding dark water.
+  vec3 litSurface = finish(grade((boat + light * uWLan.x) * uExpo), gl_FragCoord.xy / uRes, uAspect, uSeed);
+  add = mix(add, max(litSurface - cb, vec3(0.0)), a * 0.78);
   gl_FragColor = vec4(cb * a * uOpacity + add * uAddW, a * uOpacity);
 }`;
 const SPRITE_VERT = /* glsl */`uniform vec4 uRect; varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(mix(uRect.xy, uRect.zw, uv), 0.0, 1.0); }`;
