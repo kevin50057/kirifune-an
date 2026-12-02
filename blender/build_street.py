@@ -92,14 +92,32 @@ def worn_coping(c, size, mat, faces, rz, ry):
         x, y = x * cz - y * sz, x * sz + y * cz
         return (c[0] + x * cy + z * sy, c[1] + y, c[2] - x * sy + z * cy)
     rings = []
-    for z in (-hz, -.43 * hz, .24 * hz, hz):
+    # A few slabs were split and pinned back in place. Retain the original four
+    # sections, face order and material slots so neighbouring scan UVs do not move.
+    sites = (-3.8,-6.6,-13.1,-17.2,-24.3,-32.4) if c[0]<0 else (3.0,-5.9,-14.2,-22.2,-33.7)
+    splice = hz>.34 and any(abs(c[2]-site)<hz for site in sites)
+    split = hz*.17*math.sin(c[2]*4.7)
+    stations = (-hz, split-.012, split+.012, hz) if splice else (-hz,-.43*hz,.24*hz,hz)
+    for n, z in enumerate(stations):
         water_chip = stone_rng.uniform(.009, .043)
         left, right = (water_chip, .005) if c[0] > 0 else (.005, water_chip)
         profile = [(-hx, -hy), (hx, -hy), (hx, hy - right),
                    (hx - right, hy), (-hx + left, hy), (-hx, hy - left)]
-        rings.append([vertex(x, y, z) for x, y in profile])
+        if splice:
+            # The scarf crosses the slab diagonally. The reset end has settled
+            # below the original cap and its water-facing lip is chipped away.
+            slope = (.18 if c[0]<0 else -.18) if n in (1,2) else 0
+            settled = (0,0,-.027,-.018)[n]
+            retreat = (0,.049,.016,.003)[n]
+            profile = [(x + math.copysign(retreat,c[0]) if x*c[0]<0 else x, y) for x,y in profile]
+            rings.append([vertex(x,y+settled,z+slope*x) for x,y in profile])
+        else:
+            rings.append([vertex(x,y,z) for x,y in profile])
     piece(mat)
-    for a, b in zip(rings, rings[1:]):
+    tone = CUR['tone']
+    for i,(a,b) in enumerate(zip(rings,rings[1:])):
+        if splice:
+            CUR['tone'] = tone*(1.0,.48,1.30)[i]
         for j in range(6):
             k = (j + 1) % 6
             quad(a[j], a[k], b[k], b[j], mat)
