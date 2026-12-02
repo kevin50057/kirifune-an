@@ -164,6 +164,11 @@ EM = PX[0]
 PX = [np.ones((EA, EA, 3), dtype=np.float32)]
 for p in P:
     if p.get('mark') and not p['emis'] and p['rect'][2] >= 6 and p['rect'][3] >= 6: decal(p)
+    em = p.get('emis') or {}
+    if em.get('kind') == 'chochin_washi' and not em.get('flat'):
+        x, y, w, h = p['rect']
+        u, v = np.meshgrid((np.arange(w)+.5)/w, (np.arange(h)+.5)/h)
+        PX[0][y:y+h,x:x+w] = washi_absorption(u, v)
 DC = PX[0]; del PX
 def np_image(name, arr):
     im = bpy.data.images.new(name, EA, EA, alpha=False, float_buffer=True, is_data=True)
@@ -233,7 +238,12 @@ def make_pbr():
             bs.inputs['Base Color'].default_value = (0.5, 0.42, 0.3, 1); bs.inputs['Roughness'].default_value = 0.8
             gm = N.new('ShaderNodeGamma'); gm.inputs['Gamma'].default_value = float(os.environ.get('EGAMMA', 2.2)); L.new(em.outputs[0], gm.inputs['Color'])
             mxc = N.new('ShaderNodeMix'); mxc.data_type = 'RGBA'; L.new(vis.outputs[0], mxc.inputs[0]); L.new(em.outputs[0], mxc.inputs[6]); L.new(gm.outputs[0], mxc.inputs[7])
-            L.new(times(mxc.outputs[2], b_sock=tone.outputs['Color']), bs.inputs['Emission Color']); L.new(mxs.outputs[0], bs.inputs['Emission Strength'])
+            paper = mxc.outputs[2]
+            if name == 'glow_prow':
+                paper = times(paper, b_sock=dc.outputs['Color'])
+                L.new(times(dc.outputs['Color'], b_val=(.50,.42,.30)), bs.inputs['Base Color'])
+            L.new(times(paper, b_sock=tone.outputs['Color']), bs.inputs['Emission Color'])
+            L.new(mxs.outputs[0], bs.inputs['Emission Strength'])
         elif name in PBR:
             asset, size, rot, tint, rmul, nstr, wet, sat = PBR[name]
             mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1 / size, 1 / size, 1); mp.inputs['Rotation'].default_value = (0, 0, math.pi / 2 if rot else 0)

@@ -185,10 +185,17 @@ def ellipsoid(c, rx, ry, mat, nu=8, nv=5, trunc=None, **k):
             pts.append((c[0] + rx * math.cos(ph) * math.cos(th), c[1] + ry * math.sin(ph), c[2] + rx * math.cos(ph) * math.sin(th)))
     grid(pts, nu, nv, mat, 2 * math.pi * rx, math.pi * ry, smooth=True, **k)
 
+def washi_hoops(u, v, count):
+    """Centre each irregular bamboo hoop in both the mesh and the paper texture."""
+    theta = math.tau * u
+    return (count*v + .24*np.sin(math.tau*v) - .13*np.sin(2*math.tau*v)
+            + np.sin(math.pi*v) * (.14*np.sin(theta+2.4*v) + .06*np.sin(2*theta-5*v)))
+
 def ribbed_lantern(center, radius, half_height, ribs, phase, mat, **surface):
     """Paper held away from the candle by bamboo hoops; worn paper sags between them."""
     points = []
-    around, rows = 28, ribs * 3
+    hero_paper = surface.get("emis", {}).get("kind") == "chochin_washi"
+    around, rows = (40, ribs * 6) if hero_paper else (28, ribs * 3)
     for j in range(rows + 1):
         v = j / rows
         belly = math.sin(math.pi * v)
@@ -197,6 +204,10 @@ def ribbed_lantern(center, radius, half_height, ribs, phase, mat, **surface):
             angle = -math.tau * i / around
             twist = 0.11 * math.sin(angle + phase + v * 2.1) * belly
             rib = 1 - 0.037 * (0.5 - 0.5 * math.cos(math.tau * (ribs * v + twist)))
+            if hero_paper:
+                hoop = washi_hoops(i/around, v, ribs)
+                rib = 1.0 - .062 * (.5 - .5*math.cos(math.tau*hoop))
+                rib *= 1.0 + .019*math.cos(2*angle+.45)*belly + .012*math.sin(angle+5*v)*belly
             dent = 1 - 0.045 * belly * max(0, math.cos(angle - phase)) ** 4
             r = radius * shoulder * rib * dent
             points.append((center[0] + r * math.cos(angle), center[1] + (2 * v - 1) * half_height,
@@ -1467,13 +1478,21 @@ def _prow_r5():
     piece('bamboo_pole', 0.08)
     for i, (a_, b_) in enumerate(zip(cane, cane[1:])):
         cyl(a_, b_, .017 - .0095 * i / nc, 'bamboo_pole', n=9, r1=.017 - .0095 * (i + 1) / nc)
-        if i % 3 == 1: seg = b_ - a_; CUR['tone'] = 0.62; cyl(a_ + .35 * seg, a_ + .5 * seg, .0205 - .0095 * i / nc, 'bamboo_pole', n=9); CUR['tone'] = RC.uniform(0.9, 1.1)   # 竹節：一圈略粗、顏色深
+        if i in (3, 10, 15):
+            seg = b_ - a_
+            r = .017 - .0095*i/nc
+            cyl(a_ + .24*seg, a_ + .67*seg, r * 1.20, 'bamboo_node', n=11, r1=r*1.06)
+        if i in (6, 7, 8):   # a narrow split in the elbow repaired with a dark cord
+            seg = b_ - a_
+            r = .017 - .0095*i/nc
+            for t in (.18, .64):
+                cyl(a_ + (t-.13)*seg, a_ + (t+.13)*seg, r+.0023, 'rope', n=11)
     piece_end()
     for j in range(5):   # 竹臂綁在立柱上的幾圈細繩
         c0 = heel - axis * (0.012 + 0.011 * j); cyl(c0 - axis * 0.004, c0 + axis * 0.004, 0.056, 'rope', n=10, dens=0.5)
     lc = cane[-1].copy(); lc[1] = lamp_y
     R_, HH = 0.066, 0.100
-    ribbed_lantern(tuple(lc), R_, HH, 11, 1.7, mat='glow_prow', dens=2.0, emis=dict(kind='chochin_washi', seed=0.37, gain=1.0, ribs=11, u0=0.56, plain=True))
+    ribbed_lantern(tuple(lc), R_, HH, 9, 1.7, mat='glow_prow', dens=2.6, emis=dict(kind='chochin_washi', seed=0.37, gain=.88, ribs=9, u0=.775, plain=True))
     for sgn in (-1, 1):   # 上下兩個黑漆木圈
         y0_ = lc[1] + sgn * HH; cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), R_ * 0.52, 'iron', n=16)
         cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), R_ * 0.44, 'iron', n=16)
@@ -2023,6 +2042,20 @@ def decal(p):
     elif k == 'ribs':    # 沒點的提燈：紙色上的骨圈
         m = 0.5 + 0.5 * np.cos(vv * math.pi * 30); g = 0.86
     px[y0:y0 + h, x0:x0 + w] *= (1 + m * (g - 1))[..., None].astype(np.float32)
+def washi_absorption(u, v):
+    """Pigment and folded fibres attenuate both emitted and reflected light."""
+    du = lambda a: (a + .5) % 1.0 - .5
+    x, y = du(u-.790)/.091, (v-.575)/.17
+    aa = .028
+    hull = (1.0-sstep(.09,.09+aa,np.abs(y+.25-.29*x*x))) * (1-sstep(.64,.96,np.abs(x)))
+    mast = (1.0-sstep(.065,.065+aa,np.abs(x+.18-.29*y))) * sstep(-.10,.02,y) * (1-sstep(.74,.89,y))
+    sail = (1.0-sstep(.065,.065+aa,np.abs(y-.62+.96*(x+.06)))) * sstep(-.14,-.06,x) * (1-sstep(.36,.48,x))
+    wake = (1.0-sstep(.055,.055+aa,np.abs(y+.62+.11*np.sin(3*x)))) * (1-sstep(.48,.71,np.abs(x+.14)))
+    ink = np.maximum.reduce([hull,mast,sail,wake])
+    lap = du(u - (.694+.006*np.sin(7*v)+.002*np.sin(31*v)))
+    folded = sstep(-.006,.002,lap) * (1-sstep(.033,.041,lap))
+    return (1-.32*folded[...,None]) * (1-ink[...,None]*np.array([.967,.964,.947]))
+
 def paint(p):
     px = PX[p['atlas']]
     x0, y0, w, h = p['rect']; e = p['emis']; rr = random.Random(e['seed'])
@@ -2038,25 +2071,31 @@ def paint(p):
     if k == 'chochin_washi':   # 鏡頭船的紙燈：米白的和紙，燭火在中段偏下是一團亮芯，往上下口收暗；骨圈是一圈圈細暗線
         gn = e.get('gain', 1.0); u0 = e.get('u0', 0.5); core, mid, edge = [np.array(c) for c in RAMPS['washi']]
         if e.get('flat'): px[ya:yb, xa:xb] = np.clip(core * e['flat'] * gn, 0, 1); return
-        # The lower wick is off centre. The shade opposite it transmits a broad,
-        # dimmer field; the nearest panel has a smaller warm centre.
-        azimuth = np.cos((uu - u0) * math.tau)
-        broad = np.exp(-((vv - .41) / .39) ** 2) * (.66 + .22 * azimuth)
-        wick = np.exp(-((vv - .38) / .16) ** 2 - 1.25 * (1.0 - azimuth))
-        f = broad + .38 * wick
-        f = np.clip(f, 0, 1)[..., None]
-        col = np.where(f > 0.62, mid + (core - mid) * (f - 0.62) / 0.38, edge + (mid - edge) * f / 0.62)
-        phase = e['seed'] * math.tau
-        bend = 0.11 * np.sin(-math.tau * uu + phase + vv * 2.1) * np.sin(math.pi * vv)
-        hoop = (0.5 + 0.5 * np.cos(math.tau * (vv * e.get('ribs', 11) + bend))) ** 14
-        col = col * (1 - (.14 + .09 * (1.0 - f[..., 0])) * hoop)[..., None]
-        cloud = np.sin(uu * math.tau * 3 + 2.1 * np.sin(vv * 5 + phase)) * np.sin(vv * 9.0 + 1.3 * np.sin(uu * math.tau * 2 + 1))
-        fibres = np.sin(uu * math.tau * 17 + 1.2 * np.sin(vv * 13 + phase))
-        col = col * (1 + 0.07 * cloud + 0.025 * fibres)[..., None]
-        seam = np.minimum((uu + u0 + 0.5) % 1.0, 1 - (uu + u0 + 0.5) % 1.0)
-        col = col * (1 - 0.2 * sstep(0.014, 0.004, seam))[..., None]
-        col = col * (1 - 0.4 * sstep(0.86, 1.0, vv) - 0.35 * sstep(0.12, 0.0, vv))[..., None]
-        px[ya:yb, xa:xb] = np.clip(col * gn, 0, 1); return
+        # An overlapping sheet is thick enough to read at the final phone size.
+        def wrap(u):
+            return (u + .5) % 1.0 - .5
+        angle = math.tau * uu
+        front = e['u0']
+        wick = np.exp(-.5 * ((wrap(uu - front) / .124) ** 2 + ((vv - .39) / .15) ** 2))
+        field = np.exp(-((vv - .46) / .48) ** 2) * (.39 + .13 * np.cos(angle - front * math.tau))
+        light = np.clip(field + .52 * wick, 0, 1)[..., None]
+        col = np.where(light > .62, mid + (core-mid)*(light-.62)/.38, edge + (mid-edge)*light/.62)
+        rib_pos = washi_hoops(uu, vv, e['ribs'])
+        dist = np.abs(wrap(rib_pos))
+        hoop = np.exp(-(dist / .103) ** 2)
+        lap = wrap(uu - (.699 + .007 * np.sin(7 * vv) + .002 * np.sin(31 * vv)))
+        overlap = sstep(-.005, .002, lap) * (1.0 - sstep(.027, .032, lap))
+        # Sparse long kozo fibres cross a larger, uneven pulp formation.
+        cloud = np.sin(3*angle + 2.0*np.sin(7*vv)) * np.sin(13*vv + .7*np.sin(2*angle))
+        fibres = np.zeros_like(uu)
+        for _ in range(95):
+            u, v = rr.random(), rr.random()
+            dy = (vv-v) / rr.uniform(.022,.082)
+            dx = (wrap(uu-u) - dy*rr.uniform(-.012,.012)) / rr.uniform(.0015,.0048)
+            fibres += np.exp(-dx*dx-dy*dy) * rr.uniform(.07,.25)
+        col *= (1.0 + .105*cloud - .29*overlap - .3*hoop - np.minimum(.32,fibres))[..., None]
+        rim = .32*sstep(.83,1.,vv) + .28*sstep(.15,0.,vv)
+        px[ya:yb,xa:xb] = np.clip(col*gn*(1.0-rim[...,None]),0,1); return
     if k in ('chochin', 'chochin_cream'):   # 提燈：燭火在中下段，往上下收暗；細細的骨圈、紙的接縫；有的寫一個字
         gn = e.get('gain', 1.0); u0 = e.get('u0', rr.random())
         f = np.clip(1.05 - ((vv - 0.38) / 0.47) ** 2 * 1.3, 0.0, 1.0) ** 1.35
