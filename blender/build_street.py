@@ -1427,6 +1427,8 @@ def _prow_r5():
     heel = head - axis * .05
     if rig == 'low':    # 長竹竿伸出艏外、壓低：燈貼近水面，倒影落在畫面裡
         offsets = [(0., 0., 0.), (.10, .10, .25), (.22, .17, .55), (.35, .19, .85), (.46, .16, 1.15), (.55, .08, 1.45)]; lamp_y = PROW_POS[1] + .215
+    elif rig == 'port':   # 竹臂從立柱往左舷外挑出去：燈懸在左舷艏外側、比舷邊高一點，照得到舷邊、甲板和纜繩，燈本身落在畫面左下
+        offsets = [(0., 0., 0.), (.06, .13, .0), (.16, .23, -.03), (.28, .28, -.07), (.37, .285, -.10), (.42, .27, -.12)]; lamp_y = PROW_POS[1] + .58
     else:               # 短竹臂往上、略往前：燈懸在艏甲板上方，照得到船板、纜繩和立柱
         offsets = [(0., 0., 0.), (.03, .12, .02), (.09, .23, .06), (.17, .30, .12), (.25, .325, .19), (.32, .31, .26)]; lamp_y = PROW_POS[1] + .63
     knots = np.array(offsets, float); kk = np.vstack([2 * knots[0] - knots[1], knots, 2 * knots[-1] - knots[-2]]); fine = []
@@ -1990,8 +1992,8 @@ def paint(p):
         col = np.where(f > 0.62, mid + (core - mid) * (f - 0.62) / 0.38, edge + (mid - edge) * f / 0.62)
         phase = e['seed'] * math.tau
         bend = 0.11 * np.sin(-math.tau * uu + phase + vv * 2.1) * np.sin(math.pi * vv)
-        hoop = (0.5 + 0.5 * np.cos(math.tau * (vv * e.get('ribs', 11) + bend))) ** 9
-        col = col * (1 - 0.36 * hoop)[..., None]
+        hoop = (0.5 + 0.5 * np.cos(math.tau * (vv * e.get('ribs', 11) + bend))) ** 14
+        col = col * (1 - 0.30 * hoop)[..., None]
         cloud = np.sin(uu * math.tau * 3 + 2.1 * np.sin(vv * 5 + phase)) * np.sin(vv * 9.0 + 1.3 * np.sin(uu * math.tau * 2 + 1))
         fibres = np.sin(uu * math.tau * 17 + 1.2 * np.sin(vv * 13 + phase))
         col = col * (1 + 0.07 * cloud + 0.025 * fibres)[..., None]

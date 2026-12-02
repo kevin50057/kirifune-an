@@ -304,6 +304,12 @@ def make_pbr():
                 bk = N.new('ShaderNodeMapRange'); bk.inputs['From Min'].default_value = -0.5; bk.inputs['From Max'].default_value = 0.5; L.new(s2.outputs['X'], bk.inputs['Value'])
                 bt = N.new('ShaderNodeMix'); bt.data_type = 'RGBA'; bt.inputs[6].default_value = (0.9, 0.95, 1.02, 1); bt.inputs[7].default_value = (1.06, 0.99, 0.9, 1); L.new(bk.outputs[0], bt.inputs[0])
                 col = times(col, b_sock=bt.outputs[2])
+                if wet == 1 and float(os.environ.get('DAMP', 0.3)) > 0:   # 護岸越靠水越潮：水線往上將近一公尺是一片深淺不齊的濕色，不是只有貼水那一條
+                    nzd = N.new('ShaderNodeTexNoise'); nzd.inputs['Scale'].default_value = 0.9; nzd.inputs['Detail'].default_value = 4.0; nzd.inputs['Roughness'].default_value = 0.6; L.new(mps.outputs[0], nzd.inputs['Vector'])
+                    md_ = N.new('ShaderNodeMath'); md_.operation = 'MULTIPLY_ADD'; md_.inputs[1].default_value = -0.75; L.new(nzd.outputs[0], md_.inputs[0]); L.new(s2.outputs['Z'], md_.inputs[2])
+                    dg = N.new('ShaderNodeMapRange'); dg.interpolation_type = 'SMOOTHERSTEP'; dg.inputs['From Min'].default_value = -0.25; dg.inputs['From Max'].default_value = 0.62
+                    dg.inputs['To Min'].default_value = 1.0 - float(os.environ.get('DAMP', 0.3)); dg.inputs['To Max'].default_value = 1.0; L.new(md_.outputs[0], dg.inputs['Value'])
+                    col = times(col, b_sock=dg.outputs[0])
                 if wet == 1:
                     nze = N.new('ShaderNodeTexNoise'); nze.inputs['Scale'].default_value = 2.2; nze.inputs['Detail'].default_value = 5.0; L.new(g2.outputs['Position'], nze.inputs['Vector'])
                     me_ = N.new('ShaderNodeMath'); me_.operation = 'MULTIPLY_ADD'; me_.inputs[1].default_value = -0.3; L.new(nze.outputs[0], me_.inputs[0]); L.new(s2.outputs['Z'], me_.inputs[2])
@@ -823,6 +829,7 @@ if any(n.removesuffix('-right12') == 'a00' for n in WANT):
     STN['a00'] = approach_view(STN['hero'], STN['a0'])
 for i_, b_ in enumerate((0, 0.12, 0.29, 0.45, 0.62, 0.81, 1.0)): STN['b%d' % i_] = pose(1, b_, 0)
 for i_, c_ in enumerate((0.3, 0.5, 0.7, 1.0) if PORT else (0.5, 1.0)): STN['c%d' % (i_ + 1)] = pose(1, 1, c_)
+if PORT: STN['c34'] = dict(approach_view(STN['c3'], STN['c4']), a=1, b=1, c=0.85, pa=1.0)   # 橋下兩站的正中間多拍一張：兩站交叉淡化時提燈在水裡的倒影才不會變成兩個
 STN['prow'] = pose(1, 0.45, 0)   # 鏡頭自己的船頭：單獨一張去背圖，網頁端貼在畫面下緣
 if not PORT: STN.update(boat=view((-0.6, 1.15, 3.6), (1.0, 0.9, -3.2), 22, 7), left=view((-0.6, 1.15, 4.5), (-3.2, 1.5, -3), 28, 7), right=view((-0.9, 1.15, 5.0), (3.6, 2.4, -1), 28, 7.5), water=view((-0.9, 1.12, 5.3), (0.2, -0.3, -0.5), 28, 6))
 OV = float(os.environ.get('OVERSCAN', 1.08))   # 底圖比畫面多算一圈：船身微晃、寬螢幕裁切時不露邊

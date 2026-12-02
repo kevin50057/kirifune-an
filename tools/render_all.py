@@ -115,7 +115,7 @@ def run(source, parent):
         dev, *names = a.only
         if dev not in SETS:
             ap.error('unknown device')
-        valid = cameras(dev) + (['a00'] if a.scene == 'default' else [])
+        valid = cameras(dev) + (['a00'] if a.scene == 'default' else []) + (['c34'] if a.scene == 'default' and dev == 'm390' else [])
         if any(name not in valid for name in names):
             ap.error(f'unknown station for {dev}/{a.scene}')
     revision = batch_revision(source)
