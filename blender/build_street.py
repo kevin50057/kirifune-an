@@ -1188,7 +1188,12 @@ def prow():
     o0, o1, o2 = np.array((0.32, sheer(-0.3) + 0.035, tb * H2)), np.array((0.27, sheer(-0.72) + 0.03, -0.72 * H2)), np.array((0.17, sheer(-0.95) + 0.06, -0.97 * H2))
     cyl(pw(o0), pw(o1), 0.02, 'oar', n=8)
     bar(pw(o1), pw(o2), 0.105, 0.018, 'oar', up=(0.15, 1, 0))
-    # 船頭不點燈：前景只是一個暗的框，光都留給岸上
+    # 船頭掛一盞小提燈：甲板、纜繩、槳都吃得到暖光，前景不再是一塊黑影
+    hook0 = head - axis * 0.05; hook1 = hook0 + across * (-0.2) + axis * 0.035; lc = hook1 - np.array((0.0, 0.2, 0.0))
+    cyl(hook0, hook1, 0.007, 'iron', n=6); cyl(hook1, lc + np.array((0.0, 0.115, 0.0)), 0.003, 'iron', n=5)
+    ribbed_lantern(tuple(lc), 0.078, 0.105, 5, 1.7, mat='glow_prow', dens=1.6, emis=dict(kind='chochin', seed=0.37, gain=0.85, ribs=5, u0=0.56, plain=True))
+    for dy in (-0.105, 0.105): cyl((lc[0], lc[1] + dy - 0.006, lc[2]), (lc[0], lc[1] + dy + 0.006, lc[2]), 0.034, 'iron', n=14)
+    PROW_LAMP[:] = [float(v) for v in lc]
     OBJ[0] = 'street'; ZONE[0] = 1.0
 
 # ------------------------------------------------------------------ materials
@@ -1722,7 +1727,7 @@ def paint(p):
             bend = 0.11 * np.sin(-math.tau * uu + phase + vv * 2.1) * np.sin(math.pi * vv)
             hoop = (0.5 + 0.5 * np.cos(math.tau * (vv * e['ribs'] + bend))) ** 4
             fibres = 0.035 * np.sin(uu * math.tau * 13 + 1.2 * np.sin(vv * 11 + phase))
-            col *= (1 - 0.31 * hoop + fibres)[..., None]
+            col *= (1 - (0.13 + 0.07 * math.sin(phase * 3.1)) * hoop ** 2 + fibres)[..., None]
         else:
             col *= (0.8 + 0.2 * np.cos(vv * math.pi * 22))[..., None]
         seam = np.minimum((uu * 6 + u0 * 6) % 1.0, 1 - (uu * 6 + u0 * 6) % 1.0)

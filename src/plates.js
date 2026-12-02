@@ -140,7 +140,7 @@ vec3 finish(vec3 c, vec2 suv, float aspect, float seed){
   vec2 q = suv - vec2(0.5, 0.56); q.x *= clamp(aspect, 0.75, 1.3);
   c *= 1.0 - 0.3 * smoothstep(0.32, 1.0, length(q) * 1.35);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  float n = 0.6 * (h21(gl_FragCoord.xy + seed * vec2(37.0, 17.0)) + h21(gl_FragCoord.xy + vec2(71.0, 113.0) + seed * vec2(11.0, 53.0)) - 1.0) + 0.8 * (h21(floor(gl_FragCoord.xy * 0.5) + vec2(301.0, 77.0) + seed * vec2(5.0, 29.0)) - 0.5);
+  float n = 0.6 * (h21(gl_FragCoord.xy + seed * vec2(37.0, 17.0)) + h21(gl_FragCoord.xy + vec2(71.0, 113.0) + seed * vec2(11.0, 53.0)) - 1.0) + 0.25 * (h21(floor(gl_FragCoord.xy * 0.5) + vec2(301.0, 77.0) + seed * vec2(5.0, 29.0)) - 0.5);
   return c + n * 0.02 * (0.3 + 0.7 * smoothstep(0.02, 0.25, l) * (1.0 - smoothstep(0.35, 0.85, l)));
 }`;
 
@@ -198,8 +198,8 @@ const TOD_KEYS = [
   { t: 0.0, sky: 0.1, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.05, win: 1.0, expo: 1.15 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
   { t: FIRST_LIGHT, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },
-  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 0.45, lan: 0.8, win: 0.6, expo: 0.8 },
-  { t: 1.0, sky: 3.3, tint: [1.28, 1.0, 0.8], sun: 1.3, lan: 0.55, win: 0.32, expo: 0.72 },
+  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 0.6, lan: 0.8, win: 0.6, expo: 0.8 },
+  { t: 1.0, sky: 3.0, tint: [1.22, 1.0, 0.84], sun: 1.6, lan: 0.3, win: 0.22, expo: 0.74 },
 ];
 export const TOD_DEFAULT = 0.35;
 function lightAt(t) {

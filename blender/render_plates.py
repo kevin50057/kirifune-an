@@ -281,15 +281,15 @@ def make_pbr():
                 bs.inputs['Coat Roughness'].default_value = 0.095
             elif wet:   # 水線：貼水一截是濕的——顏色深、帶綠、表面光滑；邊緣不齊
                 geo = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
-                nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.0; nz.inputs['Detail'].default_value = 4.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
-                ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.22; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
+                nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.7; nz.inputs['Detail'].default_value = 6.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
+                ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.36; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
                 top = 0.3 if wet == 1 else 0.16
-                mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.05; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
+                mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.16; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
                 mg = N.new('ShaderNodeMapRange'); mg.inputs['From Min'].default_value = top - 0.3; mg.inputs['From Max'].default_value = top - 0.12; L.new(ma.outputs[0], mg.inputs['Value'])   # 0 青苔 → 1 無
-                wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.42, 0.44, 0.4, 1)
+                wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.6, 0.6, 0.55, 1)
                 inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(mr.outputs[0], inv.inputs[1]); L.new(inv.outputs[0], wm.inputs[0]); L.new(col, wm.inputs[6])
-                am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.5, 0.82, 0.3)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
-                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = 0.2; L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
+                am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.66, 0.8, 0.46)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
+                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.5)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
             if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
                 g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
                 mps = N.new('ShaderNodeMapping'); mps.inputs['Scale'].default_value = (7.0, 7.0, 0.45); L.new(g2.outputs['Position'], mps.inputs[0])
@@ -307,6 +307,10 @@ def make_pbr():
                     ee_ = N.new('ShaderNodeMath'); ee_.operation = 'MULTIPLY'; L.new(e1.outputs[0], ee_.inputs[0]); L.new(e2.outputs[0], ee_.inputs[1])
                     ef = N.new('ShaderNodeMath'); ef.operation = 'MULTIPLY'; ef.inputs[1].default_value = float(os.environ.get('SALT', 0.06)); L.new(ee_.outputs[0], ef.inputs[0])
                     em_ = N.new('ShaderNodeMix'); em_.data_type = 'RGBA'; em_.inputs[7].default_value = (0.5, 0.5, 0.47, 1); L.new(ef.outputs[0], em_.inputs[0]); L.new(col, em_.inputs[6]); col = em_.outputs[2]
+            if name.startswith(('boat', 'wood')):   # 木頭用久了：大片的深淺、靠下緣比較髒，不是每一塊都同一個顏色
+                gw = N.new('ShaderNodeNewGeometry'); nzw = N.new('ShaderNodeTexNoise'); nzw.inputs['Scale'].default_value = 1.3; nzw.inputs['Detail'].default_value = 5.0; nzw.inputs['Roughness'].default_value = 0.62; L.new(gw.outputs['Position'], nzw.inputs['Vector'])
+                grime = N.new('ShaderNodeMapRange'); grime.inputs['From Min'].default_value = 0.35; grime.inputs['From Max'].default_value = 0.7; grime.inputs['To Min'].default_value = 0.68; grime.inputs['To Max'].default_value = 1.06; L.new(nzw.outputs[0], grime.inputs['Value'])
+                col = times(col, b_sock=grime.outputs[0])
             nrm_out = nm.outputs[0]
             if name == 'tile':   # 本瓦：一壟一壟的圓脊與一排排的搭接
                 su = N.new('ShaderNodeSeparateXYZ'); L.new(uvd.outputs[0], su.inputs[0])
@@ -833,13 +837,13 @@ def split_emit(ob):   # 光群組是掛在物件上的：把發光的面從大�
 for n_ in OBN: split_emit(OB[n_])
 w.lightgroup = 'sky'; so.lightgroup = 'sky'
 # 日出：太陽從水路遠端偏左、很低的角度照過來——右岸的二樓與屋頂、樹梢先亮，霧裡拉出光束；左岸還在影子裡
-sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 2.4)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(float(os.environ.get('SUN_SOFT', 16.0)))
+sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 1.5)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(float(os.environ.get('SUN_SOFT', 16.0)))
 so2 = bpy.data.objects.new('sunrise', sun2); sc.collection.objects.link(so2); so2.lightgroup = 'sun'
 from mathutils import Vector as _V
 _el = math.radians(float(os.environ.get('SUN_EL', 7.5))); _az = math.radians(float(os.environ.get('SUN_AZ', 20.0)))
 so2.rotation_euler = _V((math.sin(_az) * math.cos(_el), -math.cos(_az) * math.cos(_el), -math.sin(_el))).to_track_quat('-Z', 'Y').to_euler()
 # 日出不是只有一道硬光：太陽周圍一大片天空是亮的、暖的，街面和水面靠它整片亮起來
-glow2 = bpy.data.lights.new('sunrise_glow', 'SUN'); glow2.energy = float(os.environ.get('SUNGLOW', 0.55)); glow2.color = (1.0, 0.72, 0.5); glow2.angle = math.radians(70.0)
+glow2 = bpy.data.lights.new('sunrise_glow', 'SUN'); glow2.energy = float(os.environ.get('SUNGLOW', 1.6)); glow2.color = (1.0, 0.72, 0.5); glow2.angle = math.radians(70.0)
 sg2 = bpy.data.objects.new('sunrise_glow', glow2); sc.collection.objects.link(sg2); sg2.lightgroup = 'sun'
 _el2 = math.radians(32.0)
 sg2.rotation_euler = _V((math.sin(_az) * math.cos(_el2), -math.cos(_az) * math.cos(_el2), -math.sin(_el2))).to_track_quat('-Z', 'Y').to_euler()
