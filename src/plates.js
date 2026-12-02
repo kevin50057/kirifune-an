@@ -701,6 +701,41 @@ void main(){
   float streak = step(0.0, below) * exp(-pow((p.x + wob) / 0.7, 2.0)) * exp(-below * 0.55) * (0.55 + 0.45 * sin(below * 21.0 + uTime * 3.1)) * 0.2 * uStreak;
   gl_FragColor = vec4(vec3(1.0, 0.62, 0.3) * (halo + streak) * uGain, 1.0);
 }`;
+// 自己那艘船（R7）：每一站另外算一張「船層」——同一台相機、只有船入鏡（連同燈芯的泛光）。那盞燈照在水上與霧裡的光留在各站的提燈層裡。
+// 船跟著鏡頭走，所以這一層放在船的座標裡：網格用船層自己的距離圖，畫的時候整片跟著船的位置與方向搬到現在這一格。
+// 兩站之間交疊時，兩張船層落在同一個地方（同一艘船、同一個相對視點），不會出現兩艘船；船頭是真的透視，不是拉伸的貼圖。
+const BOAT_VERT = /* glsl */`
+varying vec3 vSt, vW; uniform float uDrop;
+void main(){
+  vSt = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w; gl_Position.y += uDrop * gl_Position.w;
+}`;
+const BOAT_FRAG = /* glsl */`
+precision highp float;
+uniform sampler2D tBoat, tMask; uniform vec4 uBox; uniform vec2 uPlateTan, uInset, uRes;
+uniform vec3 uPO, uPR, uPU, uPF;
+uniform vec3 uWSky, uWSun, uWLan, uWWin; uniform float uExpo, uOpacity, uAddW, uTime, uCalm, uSeed, uAspect, uBase;
+varying vec3 vSt, vW;
+${GRAIN_GLSL}
+${LIGHT_COLOR_GLSL}
+float bn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+vec4 tileAt(vec2 t, float c, float r){ t = clamp(t, uInset, 1.0 - uInset); return texture2D(tBoat, vec2((c + t.x) / 3.0, 1.0 - (r + t.y) / 2.0)); }
+vec3 lift(vec3 x){ return max(grade(vec3(uBase) + x) - grade(vec3(uBase)), 0.0); }   // 加在已經調好色的畫面上：取曲線在這個亮度附近的增量
+void main(){
+  vec3 pd = vSt - uPO;
+  vec2 p = 0.5 + 0.5 * vec2(dot(pd, uPR), dot(pd, uPU)) / (max(dot(pd, uPF), 1e-4) * uPlateTan);
+  vec2 t = vec2((p.x - uBox.x) / (uBox.z - uBox.x), ((1.0 - p.y) - uBox.y) / (uBox.w - uBox.y));
+  if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) discard;
+  vec4 sky = tileAt(t, 0.0, 0.0);
+  float a = sky.a;
+  vec3 boat = dec(sky.rgb) * uWSky + dec(tileAt(t, 1.0, 0.0).rgb) * uWSun + dec(tileAt(t, 2.0, 0.0).rgb) * uWLan + dec(tileAt(t, 0.0, 1.0).rgb) * uWWin;
+  vec3 cb = finish(grade(boat * uExpo), gl_FragCoord.xy / uRes, uAspect, uSeed);
+  vec3 light = dec(tileAt(t, 2.0, 1.0).rgb);              // 燈芯的泛光（第六格）
+  vec3 add = lift(light * uWLan.x * uExpo);
+  vec2 v = gl_FragCoord.xy / uRes - vec2(0.5, 0.56); v.x *= clamp(uAspect, 0.75, 1.3);
+  add *= 1.0 - 0.3 * smoothstep(0.32, 1.0, length(v) * 1.35);
+  gl_FragColor = vec4(cb * a * uOpacity + add * uAddW, a * uOpacity);
+}`;
 const SPRITE_VERT = /* glsl */`uniform vec4 uRect; varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(mix(uRect.xy, uRect.zw, uv), 0.0, 1.0); }`;
 const SPRITE_FRAG = /* glsl */`
 precision highp float;
@@ -848,6 +883,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     tSim: { value: null }, uDomain: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, DOMAIN.w, DOMAIN.l) }, uSimTexel: { value: new THREE.Vector2(1 / SIM_W, 1 / SIM_H) },
     uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uWy: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
     uRight: { value: new THREE.Vector3(1, 0, 0) }, uFwd: { value: new THREE.Vector3(0, 0, -1) },
+    uBoatBase: { value: 0.05 },
   };
   const rainMat = new THREE.ShaderMaterial({ vertexShader: FS_TRI, fragmentShader: RAIN_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uRain: { value: 0 }, uAspect: shared.uAspect, uRes: shared.uRes, uAmb: shared.uAmb } });
   const rain = { k: 0, on: false, acc: 0 };
@@ -1087,6 +1123,26 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       }
     }
   }
+  function buildBoatGeometry(st, px) {   // 船層的網格：距離圖在算圖端已經補滿，沒有前後落差，直接攤開
+    const [GW, GH] = st.bp.grid || st.grid, nx = GW + 1, ny = GH + 1, d = px.data;
+    const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2);
+    const o = new THREE.Vector3(...st.pos), f = new THREE.Vector3(...st.tgt).sub(o).normalize();
+    const r = new THREE.Vector3().crossVectors(f, up).normalize(), u = new THREE.Vector3().crossVectors(r, f);
+    const th = st.tan, tw = th * st.aspect, v = new THREE.Vector3();
+    for (let j = 0; j < ny; j++) {
+      const b = (1 - 2 * j / GH) * th;
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i, q = ((d[k * 4] << 8) | d[k * 4 + 1]) / 65535, dist = NEAR_Q / Math.max(q, NEAR_Q / FAR);
+        v.copy(f).addScaledVector(r, (2 * i / GW - 1) * tw).addScaledVector(u, b).normalize().multiplyScalar(dist).add(o);
+        pos[k * 3] = v.x; pos[k * 3 + 1] = v.y; pos[k * 3 + 2] = v.z; uv[k * 2] = i / GW; uv[k * 2 + 1] = 1 - j / GH;
+      }
+    }
+    const idx = new Uint32Array(GW * GH * 6); let n = 0;
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const a = j * nx + i, b2 = a + 1, c = a + nx, e = c + 1; idx[n++] = a; idx[n++] = c; idx[n++] = b2; idx[n++] = b2; idx[n++] = c; idx[n++] = e; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    return g;
+  }
   function buildGeometry(st, px, msk) {
     const [GW, GH] = st.grid, nx = GW + 1, ny = GH + 1, d = px.data;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2);
@@ -1169,7 +1225,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     st.loading = (async () => {
       // The opening shares its preloaded poster. Preserve that decode and first-paint path.
       const loadPhoto = st.name === 'hero' ? loadImage : loadDecodedImage;
-      const [img, msk, px] = await Promise.all([loadPhoto(stationImage(owner, st, '.jpg')), loadPhoto(stationImage(owner, st, '-m.png')), loadPixels(stationImage(owner, st, '-d.png'))]);
+      const boatFiles = st.bp ? Promise.all([loadDecodedImage(asset(st.bp.atlas)), loadPixels(asset(st.bp.depth))]).catch((error) => { console.warn(error); return null; }) : null;
+      const [img, msk, px, boatInputs] = await Promise.all([loadPhoto(stationImage(owner, st, '.jpg')), loadPhoto(stationImage(owner, st, '-m.png')), loadPixels(stationImage(owner, st, '-d.png')), boatFiles]);
       if (owner.disposed || st.active === false) return;
       const made = [], stage = async (t) => { made.push(t); await warm(t); return t; };
       const tPlate = await stage(tex(img, true, true)), tMask = await stage(tex(msk)), tEdge = await stage(edgeTex(msk)), tGlow = await stage(glowTex(img));
@@ -1190,6 +1247,17 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       mat.uniforms.uDetailedPlate = { value: st.spp >= 512 || st.screenOnly ? 1 : 0 };
       st.plateTex = mat.uniforms.tPlate.value;
       const mesh = new THREE.Mesh(geometry, mat); mesh.frustumCulled = false;
+      if (boatInputs && !owner.disposed) {
+        const [bImg, bPx] = boatInputs, tBoat = await stage(tex(bImg));
+        const bm = new THREE.ShaderMaterial({ vertexShader: BOAT_VERT, fragmentShader: BOAT_FRAG, transparent: true, depthTest: false, depthWrite: false,
+          blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+          uniforms: { tBoat: { value: tBoat }, tMask: { value: tMask }, uBox: { value: new THREE.Vector4(...st.bp.box) }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) },
+            uInset: { value: new THREE.Vector2(1.5 * 3 / bImg.width, 1.5 * 2 / bImg.height) }, ...plateBasis(st), uOpacity: { value: 1 }, uAddW: { value: 1 }, uDrop: { value: 0 },
+            uWSky: relightMat.uniforms.uWSky, uWSun: relightMat.uniforms.uWSun, uWLan: relightMat.uniforms.uWLan, uWWin: relightMat.uniforms.uWWin, uExpo: relightMat.uniforms.uExpo,
+            uTime: shared.uTime, uCalm: shared.uCalm, uSeed: shared.uSeed, uAspect: shared.uAspect, uRes: shared.uRes, uBase: shared.uBoatBase } });
+        st.boat = new THREE.Mesh(buildBoatGeometry(st, bPx), bm); st.boat.frustumCulled = false; st.boat.matrixAutoUpdate = false;
+        st.boatInv = boatPose(st.p3, st.t3, new THREE.Matrix4(), owner.meta).invert();
+      }
       st.mesh = mesh; stats.plates++;
     })().finally(() => { st.loading = null; });
     return st.loading;
@@ -1205,6 +1273,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     st.plateTex.dispose();
     geometry.dispose();
     material.dispose();
+    if (st.boat) { st.boat.material.uniforms.tBoat.value.dispose(); st.boat.geometry.dispose(); st.boat.material.dispose(); st.boat = null; }
     st.mesh.removeFromParent();
     st.mesh = st.plateTex = null;
     stats.plates--;
@@ -1391,6 +1460,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     const amb = Math.min(L.sky * L.expo + 0.25 * L.sun * L.expo, 2.2);
     shared.uAmb.value.set(L.tint[0], L.tint[1], L.tint[2]).multiplyScalar(0.12 + 0.88 * amb);
     shared.uLamp.value = L.lan * L.expo;
+    shared.uBoatBase.value = 0.012 + 0.05 * L.sky * L.expo;   // 畫面大約的亮度：燈光加上去時取曲線在這附近的斜率
     spriteMat.uniforms.uTone.value = 0.8 * (0.45 + 0.55 * Math.min(amb, 1.7));
   }
 
@@ -1435,6 +1505,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       hasLayers: !!meta.layers && (s.between?.length === 2 || !meta.layerStations || meta.layerStations.includes(name)),
       p3: new THREE.Vector3(...s.pos), t3: new THREE.Vector3(...s.tgt) }));
     const next = { dev, large, p: dev === 'desk' ? 0 : 1, meta, stations: all.filter((s) => s.path).sort((a, b) => b.pos[2] - a.pos[2]), extra: all.filter((s) => !s.path), rightViews: [], prow: meta.prow ? { ...meta.prow, name: 'prow' } : null };
+    next.boatLead = next.stations.find((s) => s.bp) || null;   // 第一個有船層的站：進場時船頭從畫面下緣升上來，用的是它
     try {
       await loadStation(next.stations[0], next);
     } catch (error) {
@@ -1589,6 +1660,18 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   }
   const eye = new THREE.Vector3(), lookAt = new THREE.Vector3(), fwd = new THREE.Vector3();
   const prowLamp = new THREE.Vector3();
+  // 自己那艘船的位置與方向：船身原點在鏡頭右前方固定的位置（世界座標的偏移），船頭方向是鏡頭方向的七成（與算圖端同一條算式）
+  function boatPose(pos, tgt, out, meta = set?.meta) {
+    const off = meta?.boatSeat || [0.38, -0.015, -1.1], yaw0 = Math.atan2(tgt.x - pos.x, pos.z - tgt.z);
+    return out.makeRotationY(-yaw0 * (meta?.boatYaw ?? 0.7)).setPosition(pos.x + off[0], off[1], pos.z + off[2]);
+  }
+  const boatScene = new THREE.Scene(), boatNow = new THREE.Matrix4(), boatBob = new THREE.Matrix4();
+  function drawBoat(st, opacity, addW) {
+    const mesh = st.boat, u = mesh.material.uniforms;
+    mesh.matrix.multiplyMatrices(boatNow, st.boatInv); mesh.matrixWorld.copy(mesh.matrix);
+    u.uOpacity.value = opacity; u.uAddW.value = addW; u.uDrop.value = -(1 - prowShow) * 1.5;
+    boatScene.add(mesh); renderer.render(boatScene, camera); boatScene.remove(mesh);
+  }
   let roll = 0, viewTan = 0.3, holdingRight = false, rightEngaged = false;
   const peek = { x: 0, k: 0, on: false, px: null, shiftMeters: null, inspecting: false };
   function applyCamera() {
@@ -1686,7 +1769,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
 
   function render() {
     if (!ready || !set) return;
-    if (prog.a > 0.02 || (!set.meta.prowLight && set.stations[0].layerTex)) requestProw(set);
+    if (!set.boatLead && (prog.a > 0.02 || (!set.meta.prowLight && set.stations[0].layerTex))) requestProw(set);
     renderer.info.reset();
     const route = dbgCam ? null : layers();
     prepareRightViews(...(route || [null, null, 0]));
@@ -1750,7 +1833,17 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     }
     const skA = lanterns.k * (light.on ? clamp01((0.3 - light.tod) / 0.15) : 1);   // 天亮了就看不到了
     if (skA > 0.01 && !dbgCam && shared.uView.value < 0.5 && !light.solo) { skylMat.uniforms.uAlpha.value = skA; skylMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); skylMat.uniforms.uTime.value = (moving ? time : 40) - lanterns.t0 + 40; renderer.render(skylScene, camera); }
-    if (SHOW_PROW && api.prowVisible !== false && sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
+    api.boatDrawn = null;
+    if (set.boatLead && SHOW_PROW && api.prowVisible !== false && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02 && !shared.uIsolated.value) {
+      const lead = set.boatLead;
+      if (!lead.boat) requestStation(lead);
+      const pa = A?.boat ? A : lead.boat ? lead : null, pb = B && w > 0.001 ? (B.boat ? B : lead.boat ? lead : null) : null;
+      boatPose(camPos, camTgt, boatNow);
+      if (moving) boatNow.multiply(boatBob.makeTranslation(0, Math.sin(time * 0.9) * 0.006, 0));
+      if (pa && pb && pa !== pb) { drawBoat(pa, 1, 1 - w); drawBoat(pb, w, w); api.boatDrawn = [pa.name, pb.name, +w.toFixed(3)]; }
+      else if (pa || pb) { drawBoat(pa || pb, 1, 1); api.boatDrawn = [(pa || pb).name]; }
+    }
+    if (!set.boatLead && SHOW_PROW && api.prowVisible !== false && sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
       const pr = set.prowCamera, b = pr.box, sx = pr.tan * pr.aspect / (viewTan * camera.aspect), sy = pr.tan / viewTan;
       const yaw = Math.atan2(lookAt.x - eye.x, eye.z - lookAt.z), yaw0 = Math.atan2(camTgt.x - camPos.x, camPos.z - camTgt.z);
       const afloat = !!pr.afloat;   // 船頭貼圖和各站底圖裡（鏡頭看不到的）那艘船在同一個位置：不能再另外挪，不然燈和它照在水上的光對不起來

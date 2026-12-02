@@ -83,6 +83,32 @@ def box(c, s, mat, faces=ALL, rz=0.0, ry=0.0, **k):
         quad(*[tr(sg) for sg in FACES[f]], mat, **k)
     if not keep: piece_end()
 
+def worn_coping(c, size, mat, faces, rz, ry):
+    # Vary the worn arris on each slab. Adjacent sections share vertices.
+    hx, hy, hz = np.asarray(size) / 2
+    stone_rng = random.Random(int(round(c[2] * 1000)) + (137 if c[0] < 0 else 271))
+    cz, sz, cy, sy = math.cos(rz), math.sin(rz), math.cos(ry), math.sin(ry)
+    def vertex(x, y, z):
+        x, y = x * cz - y * sz, x * sz + y * cz
+        return (c[0] + x * cy + z * sy, c[1] + y, c[2] - x * sy + z * cy)
+    rings = []
+    for z in (-hz, -.43 * hz, .24 * hz, hz):
+        water_chip = stone_rng.uniform(.009, .043)
+        left, right = (water_chip, .005) if c[0] > 0 else (.005, water_chip)
+        profile = [(-hx, -hy), (hx, -hy), (hx, hy - right),
+                   (hx - right, hy), (-hx + left, hy), (-hx, hy - left)]
+        rings.append([vertex(x, y, z) for x, y in profile])
+    piece(mat)
+    for a, b in zip(rings, rings[1:]):
+        for j in range(6):
+            k = (j + 1) % 6
+            quad(a[j], a[k], b[k], b[j], mat)
+    for ring, reverse in ((rings[0], True), (rings[-1], False)):
+        for indices in ((0,1,2,5), (5,2,3,4)):
+            quad(*(ring[i] for i in (indices[::-1] if reverse else indices)), mat)
+    piece_end()
+
+
 def cyl(p0, p1, r, mat, n=6, r1=None, arc=2 * math.pi, e2=None, **k):
     p0 = np.array(p0, float); p1 = np.array(p1, float); a = p1 - p0; L = np.linalg.norm(a); a = a / L
     if e2 is None:
@@ -611,7 +637,7 @@ def street():
                     while zq < zb - 0.01:
                         lq = RC.uniform(0.9, 1.5)
                         if zb - (zq + lq) < 0.6: lq = zb - zq
-                        box((s * (CANAL + 0.195 + RC.uniform(-0.004, 0.004) * 5.5), Y0 + 0.05 + RC.uniform(-0.004, 0.004) * 4.5, zq + lq / 2), (0.45, 0.12, lq - 0.008 - 0.012 * (int(zq * 7) % 3 == 0)), 'stone_cope', faces=cf, rz=RX.uniform(-0.014, 0.014) * 2.4, ry=RX.uniform(-0.006, 0.006) * 2.5)
+                        worn_coping((s * (CANAL + 0.195 + RC.uniform(-0.004, 0.004) * 5.5), Y0 + 0.05 + RC.uniform(-0.004, 0.004) * 4.5, zq + lq / 2), (0.45, 0.12, lq - 0.008 - 0.012 * (int(zq * 7) % 3 == 0)), 'stone_cope', faces=cf, rz=RX.uniform(-0.014, 0.014) * 2.4, ry=RX.uniform(-0.006, 0.006) * 2.5)
                         zq += lq
                 else:
                     box((s * (CANAL + 0.195), Y0 + 0.05, zm), (0.45, 0.12, ln), 'stone_cope', faces=cf)
@@ -1451,8 +1477,33 @@ def _prow_r5():
     for sgn in (-1, 1):   # 上下兩個黑漆木圈
         y0_ = lc[1] + sgn * HH; cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), R_ * 0.52, 'iron', n=16)
         cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), R_ * 0.44, 'iron', n=16)
-    ring = [(lc[0] + R_ * 0.41 * math.cos(a_), lc[1] + HH + 0.004, lc[2] + R_ * 0.41 * math.sin(a_)) for a_ in np.linspace(0, math.tau, 13)]
-    grid([(lc[0], lc[1] + HH + 0.004, lc[2])] * 13 + ring, 12, 1, 'glow_prow', 0.18, 0.03, dens=1.0, emis=dict(kind='chochin_washi', seed=0.37, gain=1.0, flat=0.92))   # 從上口看進去是亮的
+    # A shallow lacquered throat recesses the burner beneath the rolled rim.
+    angles = np.linspace(0, -math.tau, 17)
+    def throat_ring(radius, height):
+        return [(lc[0] + radius * math.cos(angle), lc[1] + height,
+                 lc[2] + radius * math.sin(angle)) for angle in angles]
+    rim = throat_ring(R_ * .52, HH + .012)
+    lip = throat_ring(R_ * .38, HH + .012)
+    inner = throat_ring(R_ * .33, HH - .025)
+    grid(rim + lip, 16, 1, 'iron', .21, .01, dens=1.2)
+    grid(lip + inner, 16, 1, 'iron', .16, .038, dens=1.2)
+    # Map a 4x4 quad grid to the circular bottom. Its sixteen perimeter
+    # vertices match the throat. Winding faces the open mouth of the shade.
+    disk = []
+    for v in np.linspace(1., -1., 5):
+        for u in np.linspace(-1., 1., 5):
+            radius = max(abs(u), abs(v))
+            if radius == 0.:
+                angle = 0.
+            elif abs(u) >= abs(v):
+                angle = (math.pi if u < 0 else 0.) + (math.pi / 4) * v / u
+            else:
+                angle = math.copysign(math.pi / 2, v) - (math.pi / 4) * u / v
+            r = R_ * .33 * radius
+            disk.append((lc[0] + r * math.cos(angle), lc[1] + HH - .025,
+                         lc[2] + r * math.sin(angle)))
+    grid(disk, 4, 4, 'glow_prow', .05, .05, dens=1.2,
+         emis=dict(kind='chochin_washi', seed=.37, gain=.65, flat=.39))
     top = np.array((lc[0], lc[1] + HH + 0.075, lc[2]))
     for sgn in (-1, 1):   # 提把：一根細鐵絲彎成的弧
         prev = np.array((lc[0] + sgn * R_ * 0.48, lc[1] + HH + 0.008, lc[2]))
@@ -1987,13 +2038,18 @@ def paint(p):
     if k == 'chochin_washi':   # 鏡頭船的紙燈：米白的和紙，燭火在中段偏下是一團亮芯，往上下口收暗；骨圈是一圈圈細暗線
         gn = e.get('gain', 1.0); u0 = e.get('u0', 0.5); core, mid, edge = [np.array(c) for c in RAMPS['washi']]
         if e.get('flat'): px[ya:yb, xa:xb] = np.clip(core * e['flat'] * gn, 0, 1); return
-        f = np.exp(-((vv - 0.37) / 0.34) ** 2) * (0.86 + 0.14 * np.cos((uu - u0) * math.tau))
+        # The lower wick is off centre. The shade opposite it transmits a broad,
+        # dimmer field; the nearest panel has a smaller warm centre.
+        azimuth = np.cos((uu - u0) * math.tau)
+        broad = np.exp(-((vv - .41) / .39) ** 2) * (.66 + .22 * azimuth)
+        wick = np.exp(-((vv - .38) / .16) ** 2 - 1.25 * (1.0 - azimuth))
+        f = broad + .38 * wick
         f = np.clip(f, 0, 1)[..., None]
         col = np.where(f > 0.62, mid + (core - mid) * (f - 0.62) / 0.38, edge + (mid - edge) * f / 0.62)
         phase = e['seed'] * math.tau
         bend = 0.11 * np.sin(-math.tau * uu + phase + vv * 2.1) * np.sin(math.pi * vv)
         hoop = (0.5 + 0.5 * np.cos(math.tau * (vv * e.get('ribs', 11) + bend))) ** 14
-        col = col * (1 - 0.30 * hoop)[..., None]
+        col = col * (1 - (.14 + .09 * (1.0 - f[..., 0])) * hoop)[..., None]
         cloud = np.sin(uu * math.tau * 3 + 2.1 * np.sin(vv * 5 + phase)) * np.sin(vv * 9.0 + 1.3 * np.sin(uu * math.tau * 2 + 1))
         fibres = np.sin(uu * math.tau * 17 + 1.2 * np.sin(vv * 13 + phase))
         col = col * (1 + 0.07 * cloud + 0.025 * fibres)[..., None]

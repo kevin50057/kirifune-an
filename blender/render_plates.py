@@ -1119,9 +1119,11 @@ def aux(s, name):
 import bmesh
 LG = ('sky', 'sun', 'lan', 'win')
 LG_MATS = dict(lan=('glow_lantern', 'glow_lantern_lo', 'glow_boat', 'glow_ember', 'glow_prow'), win=('paper_glow', 'paper_glow_a', 'paper_glow_c', 'glow_room'))
+# 自己那盞提燈照在岸上、水上、霧裡的光仍在各站的提燈層裡（跟著岸走、照水波打碎）；船身另存成「船層」（跟著船走）
+LGX = LG
 sc.render.engine = 'CYCLES'
 _vl = sc.view_layers[0]
-for g_ in LG: _vl.lightgroups.add(name=g_)
+for g_ in LGX: _vl.lightgroups.add(name=g_)
 PROW_PARTS = [OB['prow']]
 def split_emit(ob):   # 光群組是掛在物件上的：把發光的面從大網格裡拆出來，各成一個物件
     me = ob.data; slots = [m.name if m else '' for m in me.materials]
@@ -1154,7 +1156,7 @@ _vl.cycles.denoising_store_passes = True
 sc.render.compositor_device = 'CPU'
 CNG = bpy.data.node_groups.new('layers', 'CompositorNodeTree'); sc.compositing_node_group = CNG
 _rl = CNG.nodes.new('CompositorNodeRLayers'); _rl.scene = sc; _rl.layer = _vl.name; CFO = {}
-for g_ in LG:
+for g_ in LGX:
     dn_ = CNG.nodes.new('CompositorNodeDenoise'); CNG.links.new(_rl.outputs['Combined_' + g_], dn_.inputs['Image'])
     CNG.links.new(_rl.outputs['Denoising Normal'], dn_.inputs['Normal']); CNG.links.new(_rl.outputs['Denoising Albedo'], dn_.inputs['Albedo'])
     fo_ = CNG.nodes.new('CompositorNodeOutputFile'); fo_.directory = POUT; fo_.format.media_type = 'IMAGE'; fo_.format.file_format = 'OPEN_EXR'; fo_.format.color_depth = '32'; fo_.format.color_mode = 'RGB'
@@ -1193,6 +1195,93 @@ def blur(a, r):   # 可分離的高斯模糊（泛光用）
     k = np.exp(-np.arange(-3 * r, 3 * r + 1) ** 2 / (2.0 * r * r)).astype(np.float32); k /= k.sum()
     for ax in (0, 1): a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, 3 * r, mode='edge'), k, mode='valid'), ax, a)
     return a
+def boat_depth(s):
+    """船層的距離圖：同一台相機、同一個格網（與 aux 相同），只打自己那艘船。打不到的格子用船的距離往外補，
+    網格因此沒有前後落差——船層搬到別的視點時不會被撕開或拉長。"""
+    from mathutils.bvhtree import BVHTree
+    from PIL import Image
+    import bmesh as _bm
+    dg = bpy.context.evaluated_depsgraph_get(); bm = _bm.new()
+    for ob in PROW_PARTS:
+        if ob.type != 'MESH' or ob.hide_render: continue
+        me_ = ob.evaluated_get(dg).to_mesh(); tmp = _bm.new(); tmp.from_mesh(me_); tmp.transform(ob.matrix_world)
+        tm_ = bpy.data.meshes.new('_bp'); tmp.to_mesh(tm_); tmp.free(); bm.from_mesh(tm_); bpy.data.meshes.remove(tm_); ob.evaluated_get(dg).to_mesh_clear()
+    tree = BVHTree.FromBMesh(bm); bm.free()
+    px, py, pz = s['pos']; fx, fy, fz = s['tgt'][0] - px, s['tgt'][1] - py, s['tgt'][2] - pz; n = math.sqrt(fx * fx + fy * fy + fz * fz); fx, fy, fz = fx / n, fy / n, fz / n
+    rx, rz = -fz, fx; n = math.hypot(rx, rz); rx, rz = rx / n, rz / n
+    ux, uy, uz = -rz * fy, rz * fx - rx * fz, rx * fy
+    th = math.tan(math.radians(s['fov']) / 2) * OV; tw = th * RW / RH
+    GW = 240 if RW >= RH else 120; GH = max(2, round(GW * RH / RW)); nx, ny = GW + 1, GH + 1
+    D = np.full((ny, nx), np.nan, dtype=np.float32); o = Vector((px, -pz, py))
+    for j in range(ny):
+        b = (1 - 2 * j / (ny - 1)) * th
+        for i in range(nx):
+            a = (2 * i / (nx - 1) - 1) * tw
+            dx, dy, dz = fx + rx * a + ux * b, fy + uy * b, fz + rz * a + uz * b
+            h = tree.ray_cast(o, Vector((dx, -dz, dy)).normalized(), 30.0)
+            if h[0] is not None: D[j, i] = h[3]
+    hit = ~np.isnan(D)
+    if not hit.any(): return None
+    F = np.where(hit, D, 0.0); W = hit.astype(np.float32)
+    for _ in range(max(nx, ny)):   # 往外補：每一輪取四鄰的平均，直到每一格都有值
+        if W.min() > 0: break
+        P = np.pad(F * W, 1, mode='edge'); Q = np.pad(W, 1, mode='edge')
+        S = P[:-2, 1:-1] + P[2:, 1:-1] + P[1:-1, :-2] + P[1:-1, 2:]; C = Q[:-2, 1:-1] + Q[2:, 1:-1] + Q[1:-1, :-2] + Q[1:-1, 2:]
+        grow = (W == 0) & (C > 0); F = np.where(grow, S / np.maximum(C, 1e-6), F); W = np.where(grow, 1.0, W)
+    F = np.clip(np.where(hit, D, F), 0.3, 8.0)
+    q = (np.clip(0.3 / F, 0, 1) * 65535.0 + 0.5).astype(np.uint16)
+    Image.fromarray(np.dstack([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), np.zeros_like(q, dtype=np.uint8)])).save(os.path.join(POUT, '%s-%s-bpd.png' % (DEVICE, s['name'])), optimize=True)
+    return [GW, GH]
+
+
+def boat_plate(s, name, expo, bloomed):
+    """船層：同一台相機再算一次，只有自己那艘船入鏡（其餘的東西 holdout：鏡頭看不到，但照樣反光、擋光、打光）、霧不入鏡。
+    存成一張 3×2 的圖：天光、日出、提燈（含自己那盞燈照在船上的光）、紙窗四層船身（直接光量，alpha＝覆蓋率），
+    第六格是燈芯的泛光（以提燈的權重疊加，連船身一起蓋）；第五格留空。那盞燈照在水上、霧裡的光在各站的提燈層裡。"""
+    from PIL import Image
+    keep = {}
+    for o_ in bpy.data.objects:
+        if o_.type != 'MESH': continue
+        keep[o_.name] = (o_.is_holdout, o_.visible_camera)
+        if o_ in PROW_PARTS: o_.visible_camera = True
+        elif o_ is fog: o_.visible_camera = False
+        else: o_.is_holdout = True
+    sc.render.film_transparent = True
+    for g_ in LGX: CFO[g_].file_name = '_%s-%s-bp-' % (DEVICE, name)
+    exr = os.path.join(POUT, '_%s-%s-bp.exr' % (DEVICE, name)); sc.render.filepath = exr
+    t0 = time.time(); bpy.ops.render.render(write_still=True)
+    for n_, (h_, v_) in keep.items():
+        o_ = bpy.data.objects[n_]; o_.is_holdout = h_; o_.visible_camera = v_
+    sc.render.film_transparent = False
+    im = bpy.data.images.load(exr); a = np.empty(RW * RH * 4, dtype=np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(exr)
+    al = np.clip(a.reshape(RH, RW, 4)[::-1, :, 3], 0, 1).copy()
+    G = {}
+    for g_ in LGX:
+        f_ = os.path.join(POUT, '_%s-%s-bp-%s.exr' % (DEVICE, name, g_))
+        im_ = bpy.data.images.load(f_); q_ = np.empty(RW * RH * 4, dtype=np.float32); im_.pixels.foreach_get(q_); bpy.data.images.remove(im_); os.remove(f_)
+        G[g_] = np.maximum(q_.reshape(RH, RW, 4)[::-1, :, :3], 0) * (al[..., None] > 0.003)
+    glow = np.maximum(bloomed(G['lan'] * expo) - G['lan'] * expo, 0)   # 燈芯的泛光：第六格，疊在所有東西上面（連自己的船）
+    lum = glow @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    rows = np.where((al > 0.004).any(1) | (lum > 0.01).any(1))[0]
+    if not len(rows): return None
+    y0 = max(int(rows.min() - 0.02 * RH), 0) // 2 * 2
+    cw = min(RW, int(os.environ.get('BP_TILE', 1728 if RW >= RH else 864))); k_ = cw / RW; ch = max(2, round((RH - y0) * k_))
+    def down(x): return np.asarray(Image.fromarray(np.ascontiguousarray(x[y0:]).astype(np.float32), 'F').resize((cw, ch), Image.Resampling.BOX))
+    cov = down(al)
+    def tile(lin, alpha):
+        enc = (np.maximum(lin, 0) / (1 + np.maximum(lin, 0))) ** (1 / 2.2)
+        return Image.fromarray(np.dstack([np.uint8(np.clip(enc * 255 + .5, 0, 255)), np.uint8(np.clip(alpha * 255 + .5, 0, 255))]))
+    atlas = Image.new('RGBA', (cw * 3, ch * 2))
+    for k, g_ in enumerate(('sky', 'sun', 'lan', 'win')):
+        lin = np.stack([down(G[g_][:, :, c] * expo) for c in range(3)], -1) / np.maximum(cov, 0.004)[..., None]   # 直接光量（未乘覆蓋率）
+        atlas.paste(tile(lin * (cov[..., None] > 0.004), cov), (k % 3 * cw, k // 3 * ch))
+    atlas.paste(tile(np.stack([down(glow[:, :, c]) for c in range(3)], -1), np.ones_like(cov)), (2 * cw, ch))
+    f = '%s-%s-bp.webp' % (DEVICE, name); atlas.save(os.path.join(POUT, f), quality=int(os.environ.get('BP_Q', 90)), method=6, exact=True)
+    grid = boat_depth(dict(s, name=name))
+    print('boat plate', name, 'rows from', y0, 'tile', cw, ch, round(time.time() - t0, 1), 's')
+    return dict(atlas=f, depth='%s-%s-bpd.png' % (DEVICE, name), box=[0, round(y0 / RH, 5), 1, 1], grid=grid)
+
+
 meta = {}
 mpath = os.path.join(POUT, 'plates-%s.json' % DEVICE)
 if os.path.exists(mpath): meta = json.load(open(mpath))
@@ -1249,10 +1338,28 @@ for name in WANT:
         sc.render.border_min_x=.10; sc.render.border_max_x=1.
     separate_prow_lights = PROW and os.environ.get('PROW_LIGHTS') == '1'
     so2.hide_render = PROW and not separate_prow_lights
-    for g_ in LG: CFO[g_].file_name = '_%s-%s-' % (DEVICE, name)
+    for g_ in LGX: CFO[g_].file_name = '_%s-%s-' % (DEVICE, name)
     for o_ in bpy.data.objects:
         if o_.type == 'MESH' and o_ not in PROW_PARTS: o_.visible_camera = not PROW
         elif o_ in PROW_PARTS: o_.visible_camera = PROW   # 沿途各站：自己的船只留倒影和燈光，船身由前景那一層來畫   # 船頭那張：其餘的東西照樣打光、但不入鏡
+    if not PROW and s.get('pa', 0) > .99:
+        bpy.context.view_layer.update()
+        local = Vector((PROW_LAMP[0] - PROW_POS[0],
+                        PROW_POS[2] - PROW_LAMP[2],
+                        PROW_LAMP[1] - PROW_POS[1]))
+        if 'Prow lantern aperture' not in bpy.data.objects:
+            aperture = bpy.data.lights.new('Prow lantern aperture', 'POINT')
+            aperture.color = (1.0, .49, .19)
+            aperture.shadow_soft_size = .070
+            emitter = bpy.data.objects.new(aperture.name, aperture)
+            sc.collection.objects.link(emitter)
+            emitter.lightgroup = 'lan'
+        emitter = bpy.data.objects['Prow lantern aperture']
+        emitter.data.energy = float(os.environ.get('APERTURE_WATTS', '5.5'))
+        emitter.hide_render = False
+        emitter.location = pr.matrix_world @ local + Vector((0, 0, -.14))
+    elif 'Prow lantern aperture' in bpy.data.objects:
+        bpy.data.objects['Prow lantern aperture'].hide_render = True
     sc.render.film_transparent = PROW; sc.render.image_settings.color_mode = 'RGBA'
     exr = os.path.join(POUT, '_%s-%s.exr' % (DEVICE, name)); sc.render.filepath = exr
     bpy.ops.render.render(write_still=True)
@@ -1303,7 +1410,7 @@ for name in WANT:
         if REAL_PROW_CAM:   # 提燈在這張圖裡的位置、以及它相對於船的位置：網頁端用來把這一層釘在燈真正的投影上
             from bpy_extras.object_utils import world_to_camera_view
             bpy.context.view_layer.update()
-            lamp_ob = next(o for o in PROW_PARTS if o.lightgroup == 'lan')
+            lamp_ob = next(o for o in PROW_PARTS if o.lightgroup in ('lan', 'bow'))
             lv_ = [lamp_ob.matrix_world @ v.co for v in lamp_ob.data.vertices]
             lp0_ = Vector((PROW_LAMP[0] - PROW_POS[0], -(PROW_LAMP[2] - PROW_POS[2]), PROW_LAMP[1] - PROW_POS[1]))   # 模型座標裡的燈心（x、往前、往上）
             lcw = PROW_PARTS[0].matrix_world @ lp0_; lo_ = lcw - Vector((0, 0, .10)); hi_ = lcw + Vector((0, 0, .10))
@@ -1328,6 +1435,9 @@ for name in WANT:
     record = meta['prow'] if PROW else meta['stations'][name]
     record.update(w=RW, h=RH, spp=RSPP, sceneRevision=SCENE_REVISION)
     if not PROW and baked_prow: record['prowAfloat'] = True
+    if not PROW and not right_view and baked_prow and os.environ.get('BOAT_PLATE', '1') == '1':
+        record['bp'] = boat_plate(s, name, EXPO, bloomed)
+        meta['boatSeat'] = [round(SEAT_X, 4), -.015, round(-SEAT_Z, 4)]; meta['boatYaw'] = 0.7
     if name == 'a00':
         record.update(between=['hero', 'a0'], parentSceneRevision=SCENE_REVISION)
     if right_view:
