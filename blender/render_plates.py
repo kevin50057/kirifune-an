@@ -390,6 +390,38 @@ def make_pbr():
                     d_ = N.new('ShaderNodeMath'); d_.operation = 'POWER'; d_.inputs[1].default_value = pw_; L.new(c_.outputs[0], d_.inputs[0]); return d_.outputs[0]
                 hsum = N.new('ShaderNodeMath'); hsum.operation = 'MULTIPLY_ADD'; hsum.inputs[1].default_value = 0.25; L.new(wave(su.outputs['Y'], math.pi / 0.3, 8.0), hsum.inputs[0]); L.new(wave(su.outputs['X'], math.pi / 0.25, 0.6), hsum.inputs[2])
                 tb = N.new('ShaderNodeBump'); tb.inputs['Strength'].default_value = 0.9; tb.inputs['Distance'].default_value = 0.03; L.new(hsum.outputs[0], tb.inputs['Height']); L.new(nm.outputs[0], tb.inputs['Normal']); nrm_out = tb.outputs[0]
+
+            if name == 'stone_plinth':
+                # Dull mineral deposits break up low-angle skylight on the bottom course.
+                # Keep pockets of slick algae and the original wet stone above the splash zone.
+                toe = N.new('ShaderNodeMapRange')
+                toe.interpolation_type = 'SMOOTHERSTEP'
+                toe.inputs['From Min'].default_value = 0.025
+                toe.inputs['From Max'].default_value = 0.17
+                toe.inputs['To Min'].default_value = 1.0
+                toe.inputs['To Max'].default_value = 0.0
+                L.new(s2.outputs['Z'], toe.inputs['Value'])
+                mottling = N.new('ShaderNodeTexNoise')
+                mottling.inputs['Scale'].default_value = 1.35
+                mottling.inputs['Detail'].default_value = 2.0
+                L.new(g2.outputs['Position'], mottling.inputs['Vector'])
+                cover = N.new('ShaderNodeMapRange')
+                cover.interpolation_type = 'SMOOTHERSTEP'
+                cover.inputs['From Min'].default_value = 0.27
+                cover.inputs['From Max'].default_value = 0.54
+                cover.inputs['To Min'].default_value = 0.12
+                cover.inputs['To Max'].default_value = 0.96
+                L.new(mottling.outputs['Fac'], cover.inputs['Value'])
+                deposit = N.new('ShaderNodeMath')
+                deposit.operation = 'MULTIPLY'
+                L.new(toe.outputs['Result'], deposit.inputs[0])
+                L.new(cover.outputs['Result'], deposit.inputs[1])
+                worn = N.new('ShaderNodeMix')
+                worn.data_type = 'FLOAT'
+                L.new(deposit.outputs[0], worn.inputs[0])
+                L.new(rough, worn.inputs[2])
+                worn.inputs[3].default_value = 0.8
+                rough = worn.outputs[0]
             L.new(col, bs.inputs['Base Color']); L.new(rough, bs.inputs['Roughness']); L.new(nrm_out, bs.inputs['Normal'])
         else:
             c, r = FLAT.get(name, ((0.2, 0.2, 0.2), 0.8)); nzf = N.new('ShaderNodeTexNoise'); nzf.inputs['Scale'].default_value = 60.0; nzf.inputs['Detail'].default_value = 5.0
