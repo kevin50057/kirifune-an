@@ -87,7 +87,10 @@ function onScroll() {
   const covered = photoDialog?.open || (sr.top <= 0 && ar.bottom >= vh && lab.hidden && todBox.hidden);
   canal.setCovered(covered);
   dock.inert = covered;
-  dock.classList.toggle('away', covered);
+  // 手機上，客房卡片捲到右下角按鈕的位置時先把按鈕收起來：不壓住卡片上的價格與按鈕
+  const roomsEl = document.querySelector('#rooms'), ro = roomsEl ? roomsEl.getBoundingClientRect() : null;
+  const overCards = innerWidth <= 760 && ro && ro.top < vh - 150 && ro.bottom > vh - 30 && lab.hidden && todBox.hidden && dock.parentElement !== reserveTools;
+  dock.classList.toggle('away', covered || !!overCards);
   dock.classList.toggle('compact', scrollY > vh * 0.6 && lab.hidden && todBox.hidden && dock.parentElement !== reserveTools);   // 離開首幕後縮成圓鈕，不壓住卡片上的字
 }
 const photoDialog = $('#boat-photos');

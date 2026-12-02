@@ -195,13 +195,14 @@ const LAYERS = ['sky', 'sun', 'lan', 'win'];
 // 時段：0 深夜 → 0.35 破曉前（離線端合成好的那張就是這個時段）→ 1 日出。每一格：天光的量與色、太陽、提燈、紙窗、曝光
 const FIRST_LIGHT = 0.56;
 const TOD_KEYS = [
-  { t: 0.0, sky: 0.1, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.05, win: 1.0, expo: 1.15 },
+  { t: 0.0, sky: 0.075, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
   { t: FIRST_LIGHT, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },
   { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 1.0, lan: 0.8, win: 0.6, expo: 0.8 },
-  { t: 1.0, sky: 2.7, tint: [1.2, 1.0, 0.86], sun: 2.8, lan: 0.3, win: 0.22, expo: 0.8 },
+  { t: 1.0, sky: 2.7, tint: [1.2, 1.0, 0.86], sun: 2.8, lan: 0.3, win: 0.26, expo: 0.75 },
 ];
 export const TOD_DEFAULT = 0.35;
+const SHOW_PROW = true;    // 船頭貼圖現在有四層光（prowLight），會跟著時段一起重打光
 function lightAt(t) {
   t = Math.min(1, Math.max(0, t));
   let a = TOD_KEYS[0], b = TOD_KEYS[1];
@@ -500,11 +501,11 @@ void main(){
   float dist = max(-mv.z, 0.5);
   vMir = aMir > 0.0 ? 0.0 : 1.0;
   // 景深：鏡頭對在七八公尺外，近的和很遠的都散成一團比較淡的光
-  float blur = clamp(abs(1.0 / dist - 1.0 / 7.5) * 5.0, 0.0, 1.0);
+  float blur = clamp(abs(1.0 / dist - 1.0 / 7.5) * 3.0, 0.0, 1.0);
   vSoft = blur;
   float pulse = sin(uTime * (0.9 + aSeed.w) + aSeed.z * 31.0);
-  vB = smoothstep(0.1, 1.0, pulse) * mix(0.45, 1.0, fract(aSeed.w * 13.7)) * (aMir > 0.0 ? 1.0 : 0.22) / (1.0 + 2.2 * blur);
-  gl_PointSize = clamp(uScale * mix(0.045, 0.085, fract(aSeed.x * 17.3)) / dist, 2.5, 34.0) * (1.0 + 2.4 * blur) * (1.0 + 0.5 * vMir);
+  vB = smoothstep(0.1, 1.0, pulse) * mix(0.45, 1.0, fract(aSeed.w * 13.7)) * (aMir > 0.0 ? 1.0 : 0.22) / (1.0 + 0.8 * blur);
+  gl_PointSize = clamp(uScale * mix(0.03, 0.05, fract(aSeed.x * 17.3)) / dist, 2.0, 7.0) * (1.0 + 0.5 * blur) * (1.0 + 0.4 * vMir);
 }`;
 const FLY_FRAG = /* glsl */`
 precision highp float;
@@ -513,7 +514,7 @@ void main(){
   vec2 pc = (gl_PointCoord - 0.5) * 2.0; pc.x *= 1.0 + 0.8 * vMir;
   float d = length(pc), sharp = mix(7.0, 2.2, vSoft);
   float g = (exp(-d * d * sharp) + 0.3 * exp(-d * d * 1.4)) * (1.0 - smoothstep(0.75, 1.0, d));
-  gl_FragColor = vec4(mix(vec3(0.78, 0.95, 0.42), vec3(0.95, 0.98, 0.6), exp(-d * d * 9.0)) * g * vB * uAlpha, 1.0);
+  gl_FragColor = vec4(mix(vec3(0.72, 0.86, 0.36), vec3(1.0, 0.96, 0.62), exp(-d * d * 9.0)) * g * vB * uAlpha, 1.0);
 }`;
 
 // 天燈：一盞一盞從兩岸和橋後升起來，慢慢往上、順風飄。和螢火蟲一樣是真的立體的點：
@@ -525,7 +526,8 @@ varying float vMir, vFade, vSize, vSeed, vFlick;
 void main(){
   float period = mix(70.0, 120.0, aSeed.w), ph = fract(uTime / period + aSeed.z);
   float h = ph * period * mix(0.42, 0.7, fract(aSeed.w * 7.1));            // 升了多高（公尺）
-  vec3 p = vec3(mix(-11.0, 11.0, aSeed.x), 1.6 + h, mix(-95.0, -7.0, pow(aSeed.y, 0.8)));
+  bool nearG = aSeed.w < 0.3;      // 三成從近處的水面上放（兩岸伸手放的），其餘在橋後很遠、已經升過屋頂
+  vec3 p = nearG ? vec3(mix(-2.1, 2.1, aSeed.x), 1.3 + h, mix(-26.0, -5.0, aSeed.y)) : vec3(mix(-26.0, 26.0, aSeed.x), 13.0 + h, mix(-150.0, -42.0, aSeed.y));
   p.x += h * mix(0.05, 0.22, fract(aSeed.z * 5.3)) + sin(uTime * 0.21 + aSeed.z * 40.0) * 0.35 * smoothstep(0.0, 8.0, h);
   p.z += h * 0.1 + cos(uTime * 0.17 + aSeed.x * 30.0) * 0.3;
   p.y *= aMir;
@@ -534,8 +536,9 @@ void main(){
   float dist = max(-mv.z, 1.0);
   vMir = aMir > 0.0 ? 0.0 : 1.0; vSeed = aSeed.z;
   vFade = smoothstep(0.0, 0.035, ph) * (1.0 - smoothstep(0.82, 1.0, ph)) * exp(-dist * 0.006) * (aMir > 0.0 ? 1.0 : 0.3);
+  vFade *= mix(0.6, 1.0, fract(aSeed.y * 31.3));
   vFlick = 0.86 + 0.14 * sin(uTime * (5.0 + 4.0 * aSeed.w) + aSeed.x * 50.0) * sin(uTime * 1.7 + aSeed.y * 20.0);
-  float sz = uScale * 1.7 / dist;      // 點的邊長約 1.7 公尺：燈身 0.7 公尺，其餘留給光暈
+  float sz = uScale * mix(1.35, 2.0, fract(aSeed.x * 23.7)) / dist;      // 點的邊長約 1.7 公尺：燈身 0.7 公尺，其餘留給光暈
   vSize = sz;
   gl_PointSize = clamp(sz, 3.0, 220.0) * (1.0 + 0.6 * vMir);
 }`;
@@ -1540,7 +1543,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       renderer.clearDepth();
       B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
     }
-    if (sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
+    if (SHOW_PROW && sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
       const pr = set.prowCamera, b = pr.box, sx = pr.tan * pr.aspect / (viewTan * camera.aspect), sy = pr.tan / viewTan;
       const yaw = Math.atan2(lookAt.x - eye.x, eye.z - lookAt.z), yaw0 = Math.atan2(camTgt.x - camPos.x, camPos.z - camTgt.z);
       const low = set.p ? 0.13 : 0.05;   // 壓低一點：只露出艏尖，直式畫面尤其不能佔掉正中央
@@ -1560,7 +1563,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     const flyA = (light.on && !light.solo ? clamp01((0.2 - light.tod) / 0.14) : 0) * (1 - clamp01(rain.k * 3));   // 螢火蟲只在深夜；下雨時躲起來
     if (flyA > 0.01 && !dbgCam && shared.uView.value < 0.5) { flyMat.uniforms.uAlpha.value = flyA; flyMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); flyMat.uniforms.uTime.value = time; renderer.render(flyScene, camera); }
     api.flies = +flyA.toFixed(2);
-    const skA = lanterns.k * (light.on ? clamp01((0.5 - light.tod) / 0.25) : 1);   // 天亮了就看不到了
+    const skA = lanterns.k * (light.on ? clamp01((0.3 - light.tod) / 0.15) : 1);   // 天亮了就看不到了
     if (skA > 0.01 && !dbgCam && shared.uView.value < 0.5 && !light.solo) { skylMat.uniforms.uAlpha.value = skA; skylMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); skylMat.uniforms.uTime.value = (moving ? time : 40) - lanterns.t0 + 40; renderer.render(skylScene, camera); }
     if (rain.k > 0.01 && !dbgCam && shared.uView.value < 0.5) { rainMat.uniforms.uRain.value = rain.k; fsMesh.material = rainMat; renderer.render(fsScene, fsCam); }
     stats.frames++;
