@@ -599,7 +599,7 @@ void main(){
   p.y -= .18 * aMir;
   vec4 mv = viewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(uScale * mix(4.4, 7.4, fract(aSeed.x * 5.3)) * (aMir < 0. ? 1.2 : 1.) / max(-mv.z, 1.), 3., 160.);
+  gl_PointSize = clamp(uScale * mix(2.0, 3.4, fract(aSeed.x * 5.3)) * (aMir < 0. ? 2.6 : 1.) / max(-mv.z, 1.), 2., 90.);   // 光暈不能畫大：大的光暈會被深度網格的鋸齒輪廓切出階梯
 }`;
 const SKYL_FRAG = /* glsl */`
 precision highp float;
@@ -615,14 +615,11 @@ void main(){
     float crests = .5 + .5*sin(q.y*39. + 2.4*sin(q.y*13.+vSeed*7.+uTime*.34) + vSeed*12.);
     light = vec3(.93,.50,.19) * veil * (.08 + .84 * pow(crests,3.));
   } else {
-    // The sprite is now about twice as wide: the old glow keeps its size in the middle and a broad,
-    // faint veil of lit mist surrounds it, wider and relatively stronger the farther the lantern is.
-    float rr = dot(q,q) * 4.8;
-    vec3 mistVeil = vec3(.90,.44,.16) * exp(-rr*.62) * (.06 + .21 * vFog);
-    vec3 warmAir = vec3(.93,.39,.095) * exp(-rr*5.0) * .34;
+    float rr = dot(q,q);
+    vec3 warmAir = vec3(.93,.39,.095) * exp(-rr*5.0) * (.34 + .22 * vFog);   // 遠的那些多一點霧裡的暖暈（仍在原來的大小之內）
     vec3 innerGlow = vec3(1.0,.66,.30) * exp(-rr*23.) * .56;
     vec3 flame = vec3(1.0,.91,.66) * exp(-rr*190.) * .80 * (1. - .55 * vFog);
-    light = (mistVeil + warmAir + innerGlow + flame) * (1.-smoothstep(3.2,4.8,rr));
+    light = (warmAir + innerGlow + flame) * (1.-smoothstep(.72,1.,rr));
   }
   gl_FragColor = vec4(light*vFade*vFlick*uAlpha,1.);
 }`;
