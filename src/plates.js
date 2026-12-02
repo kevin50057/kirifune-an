@@ -200,7 +200,7 @@ const TOD_KEYS = [
   { t: FIRST_LIGHT, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },
   { t: 0.7, sky: 2.0, tint: [1.11, 0.99, 0.91], sun: 0.9, lan: 0.75, win: 0.6, expo: 0.82 },
   // 日出端：R5 的太陽是順著河道的低角度斜光（角徑 3°），右岸欄杆和二樓有向光面；權重再高整張又會泛白
-  { t: 1.0, sky: 2.1, tint: [1.14, 1.0, 0.9], sun: 1.8, lan: 0.35, win: 0.3, expo: 0.76 },
+  { t: 1.0, sky: 2.1, tint: [1.14, 1.0, 0.9], sun: 1.6, lan: 0.35, win: 0.3, expo: 0.77 },
 ];
 export const TOD_DEFAULT = 0.35;
 const SHOW_PROW = true;    // 船頭貼圖現在有四層光（prowLight），會跟著時段一起重打光
