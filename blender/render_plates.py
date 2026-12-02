@@ -198,7 +198,7 @@ FLAT = {  # 沒有掃描材質可配的小東西：單色
     'noren_indigo': ((0.02, 0.03, 0.09), 0.9), 'noren_peach': ((0.46, 0.26, 0.2), 0.9), 'noren_mauve': ((0.33, 0.25, 0.3), 0.9), 'noren_cream': ((0.42, 0.38, 0.31), 0.9),
     'felt': ((0.075, 0.02, 0.018), 0.95),
 }
-LITMUL = {'glow_room': 0.3, 'glow_ember': 0.6}
+LITMUL = {'glow_prow':3.2, 'glow_room': 0.3, 'glow_ember': 0.6}
 _IMG = {}
 def tex_img(asset, kind, srgb=False):
     key = asset + kind
@@ -221,7 +221,7 @@ def make_pbr():
         if kind == 'emit':   # 窗紙與提燈：鏡頭看到的是畫好的紙面（不過曝），照亮周圍用的是另一個強度
             em = N.new('ShaderNodeTexImage'); em.image = IM_EM; L.new(uva.outputs[0], em.inputs[0])
             lp = N.new('ShaderNodeLightPath'); mxs = N.new('ShaderNodeMix'); mxs.data_type = 'FLOAT'
-            mxs.inputs[2].default_value = ex['strength'] * KLIT * LITMUL.get(name, 1.0); mxs.inputs[3].default_value = KCAM
+            mxs.inputs[2].default_value = ex['strength'] * KLIT * LITMUL.get(name, 1.0); mxs.inputs[3].default_value = KCAM * (2.8 if name=='glow_prow' else 1.0)
             vis = N.new('ShaderNodeMath'); vis.operation = 'MAXIMUM'; L.new(lp.outputs['Is Camera Ray'], vis.inputs[0]); L.new(lp.outputs['Is Glossy Ray'], vis.inputs[1]); L.new(vis.outputs[0], mxs.inputs[0])   # 水裡的倒影也算「看到的」
             bs.inputs['Base Color'].default_value = (0.5, 0.42, 0.3, 1); bs.inputs['Roughness'].default_value = 0.8
             gm = N.new('ShaderNodeGamma'); gm.inputs['Gamma'].default_value = float(os.environ.get('EGAMMA', 2.2)); L.new(em.outputs[0], gm.inputs['Color'])
@@ -572,7 +572,7 @@ while _x < 15.0:
     _m.materials.append(bpy.data.materials['far%d' % int(_x * 10)]); bpy.context.collection.objects.link(bpy.data.objects.new('roof', _m))
     _x += _w
 bpy.ops.mesh.primitive_plane_add(size=1, location=(0.42, 30, 0.0)); wat = bpy.context.active_object; wat.name = 'water'; wat.scale = (CANAL * 2 + 0.86, 96, 1)   # 靜止的鏡面水：漣漪由網頁端即時扭曲
-wm_ = bpy.data.materials.new('water'); wb = principled(wm_); wb.inputs['Base Color'].default_value = (0.012, 0.016, 0.014, 1); wb.inputs['Roughness'].default_value = float(os.environ.get('WROUGH', 0.06))
+wm_ = bpy.data.materials.new('water'); wb = principled(wm_); wb.inputs['Base Color'].default_value = (0.012, 0.016, 0.014, 1); wb.inputs['Roughness'].default_value = float(os.environ.get('WROUGH', 0.08))
 try: wb.inputs['IOR'].default_value = 1.33; wb.inputs['Specular IOR Level'].default_value = 0.5
 except Exception: pass
 WN = wm_.node_tree.nodes; WL = wm_.node_tree.links; wg = WN.new('ShaderNodeNewGeometry'); wmp = WN.new('ShaderNodeMapping'); wmp.inputs['Scale'].default_value = (1.0, 0.55, 1.0); WL.new(wg.outputs['Position'], wmp.inputs[0])
@@ -581,8 +581,12 @@ wn1 = WN.new('ShaderNodeTexNoise'); wn1.inputs['Scale'].default_value = 5.0; wn1
 wmp2 = WN.new('ShaderNodeMapping'); wmp2.inputs['Scale'].default_value = (1.0, 0.4, 1.0); WL.new(wg.outputs['Position'], wmp2.inputs[0])
 wn0 = WN.new('ShaderNodeTexNoise'); wn0.inputs['Scale'].default_value = 1.6; wn0.inputs['Detail'].default_value = 2.0; WL.new(wmp2.outputs[0], wn0.inputs['Vector'])
 wn2 = WN.new('ShaderNodeTexNoise'); wn2.inputs['Scale'].default_value = 19.0; wn2.inputs['Detail'].default_value = 2.0; WL.new(wmp.outputs[0], wn2.inputs['Vector'])
-wa1 = WN.new('ShaderNodeMath'); wa1.operation = 'MULTIPLY_ADD'; wa1.inputs[1].default_value = 2.2; WL.new(wn0.outputs[0], wa1.inputs[0]); WL.new(wn1.outputs[0], wa1.inputs[2])
-wa2 = WN.new('ShaderNodeMath'); wa2.operation = 'MULTIPLY_ADD'; wa2.inputs[1].default_value = 0.16; WL.new(wn2.outputs[0], wa2.inputs[0]); WL.new(wa1.outputs[0], wa2.inputs[2])
+wa1 = WN.new('ShaderNodeMath'); wa1.operation = 'MULTIPLY_ADD'; wa1.inputs[1].default_value = float(os.environ.get('WLOW', 1.2)); WL.new(wn0.outputs[0], wa1.inputs[0]); WL.new(wn1.outputs[0], wa1.inputs[2])
+wa2 = WN.new('ShaderNodeMath'); wa2.operation = 'MULTIPLY_ADD'; wa2.inputs[1].default_value = float(os.environ.get('WFINE', 0.5)); WL.new(wn2.outputs[0], wa2.inputs[0]); WL.new(wa1.outputs[0], wa2.inputs[2])
+if float(os.environ.get('WFINE2', 0.25)) > 0:   # 再細一層的小波（幾公分）：燈的倒影被它拉成一道碎光，天光倒影的邊不再是一整塊
+    wmp3 = WN.new('ShaderNodeMapping'); wmp3.inputs['Scale'].default_value = (1.0, 0.45, 1.0); wmp3.inputs['Rotation'].default_value = (0, 0, 0.35); WL.new(wg.outputs['Position'], wmp3.inputs[0])
+    wn3 = WN.new('ShaderNodeTexNoise'); wn3.inputs['Scale'].default_value = float(os.environ.get('WFINE2_SCALE', 52.0)); wn3.inputs['Detail'].default_value = 2.0; WL.new(wmp3.outputs[0], wn3.inputs['Vector'])
+    wa3 = WN.new('ShaderNodeMath'); wa3.operation = 'MULTIPLY_ADD'; wa3.inputs[1].default_value = float(os.environ.get('WFINE2', 0.25)); WL.new(wn3.outputs[0], wa3.inputs[0]); WL.new(wa2.outputs[0], wa3.inputs[2]); wa2 = wa3
 wbp = WN.new('ShaderNodeBump'); wbp.inputs['Strength'].default_value = float(os.environ.get('WAVE', 0.09)); wbp.inputs['Distance'].default_value = 0.02; WL.new(wa2.outputs[0], wbp.inputs['Height']); WL.new(wbp.outputs[0], wb.inputs['Normal'])
 # Sheltered water on either bank and in the foreground stays calm. A narrow
 # breeze issues from the arch into the open channel; its footprint is in metres.
@@ -912,7 +916,10 @@ for name in WANT:
     cam.lens = 12.0 / (math.tan(math.radians(s['fov']) / 2) * OV); cam.dof.focus_distance = s['focus']; PROW = name == 'prow'
     pr = OB['prow']; yaw = -math.atan2(s['tgt'][0] - s['pos'][0], s['pos'][2] - s['tgt'][2]) * 0.7
     for q_ in PROW_PARTS:
-        if PROW: q_.location = (s['pos'][0] + lerp(0.5, 0.2, PORT), -(s['pos'][2] - 0.7), -0.42 - 0.14 * PORT - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
+        if PROW: q_.location = (s['pos'][0] + lerp(.38, .16, PORT), -(s['pos'][2] - lerp(1.1, 1.1, PORT)), -.015 - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
+        elif s.get('pa', 0) > .99:
+            q_.location=(s['pos'][0]+lerp(.38,.16,PORT), -(s['pos'][2]-lerp(1.1,1.1,PORT)), -.015)   # 直式畫面：船往鏡頭這邊收一點，船頭落在畫面更下方、佔的面積小
+            q_.rotation_euler=(0,0,yaw)
         else: q_.location = (0, -40, -30)
     if PROW and os.environ.get('PROW_AT'):
         from mathutils import Matrix
@@ -936,7 +943,8 @@ for name in WANT:
     so2.hide_render = PROW and not separate_prow_lights
     for g_ in LG: CFO[g_].file_name = '_%s-%s-' % (DEVICE, name)
     for o_ in bpy.data.objects:
-        if o_.type == 'MESH' and o_ not in PROW_PARTS: o_.visible_camera = not PROW   # 船頭那張：其餘的東西照樣打光、但不入鏡
+        if o_.type == 'MESH' and o_ not in PROW_PARTS: o_.visible_camera = not PROW
+        elif o_ in PROW_PARTS: o_.visible_camera = PROW   # 沿途各站：自己的船只留倒影和燈光，船身由前景那一層來畫   # 船頭那張：其餘的東西照樣打光、但不入鏡
     sc.render.film_transparent = PROW; sc.render.image_settings.color_mode = 'RGBA'
     exr = os.path.join(POUT, '_%s-%s.exr' % (DEVICE, name)); sc.render.filepath = exr
     bpy.ops.render.render(write_still=True)
@@ -986,12 +994,14 @@ for name in WANT:
             save_prow_lights(POUT, DEVICE, meta['prow'], LG, LAY, al, (x0_, y0_, x1_, y1_), EXPO)
     else:
         Image.fromarray(c8).save(os.path.join(POUT, '%s-%s.jpg' % (DEVICE, name)), quality=int(os.environ.get('JPGQ', 86)), subsampling=0)
+        baked_prow = s.get('pa', 0) > .99
         gw_, gh_, th_ = aux(s, name)
         meta.setdefault('stations', {})[name] = dict(pos=[round(v, 4) for v in s['pos']], tgt=[round(v, 4) for v in s['tgt']], fov=round(s['fov'], 3), focus=round(s['focus'], 2), tan=round(th_, 5), aspect=round(RW / RH, 5), grid=[gw_, gh_], path=name[0] in 'habc' and name not in ('boat',), w=RW, h=RH)
     meta['layers'] = list(LG); meta['exposure'] = EXPO; meta['boat'] = dict(bow=[round(float(v), 3) for v in bw((0, 0, -BL / 2 * 0.8))], stern=[round(float(v), 3) for v in bw((0, 0, BL / 2 * 0.8))])
     meta['boat'].update(waterline=waterline(), mooringPosts=MOORING_POSTS, portLamps=PORT_LAMPS)
     record = meta['prow'] if PROW else meta['stations'][name]
     record.update(w=RW, h=RH, spp=RSPP, sceneRevision=SCENE_REVISION)
+    if not PROW and baked_prow: record['prowAfloat'] = True
     if name == 'a00':
         record.update(between=['hero', 'a0'], parentSceneRevision=SCENE_REVISION)
     if right_view:

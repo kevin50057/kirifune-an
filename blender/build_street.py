@@ -1190,9 +1190,19 @@ def prow():
     cyl(pw(o0), pw(o1), 0.02, 'oar', n=8)
     bar(pw(o1), pw(o2), 0.105, 0.018, 'oar', up=(0.15, 1, 0))
     # 船頭掛一盞小提燈：甲板、纜繩、槳都吃得到暖光，前景不再是一塊黑影
-    hook0 = head - axis * 0.05; hook1 = hook0 + across * (-0.2) + axis * 0.035; lc = hook1 - np.array((0.0, 0.2, 0.0))
-    cyl(hook0, hook1, 0.007, 'iron', n=6); cyl(hook1, lc + np.array((0.0, 0.115, 0.0)), 0.003, 'iron', n=5)
-    ribbed_lantern(tuple(lc), 0.078, 0.105, 5, 1.7, mat='glow_prow', dens=1.6, emis=dict(kind='chochin', seed=0.37, gain=0.85, ribs=5, u0=0.56, plain=True))
+    heel = head - axis * .07
+    offsets = [(0., 0., 0.), (.13, .065, .016), (.27, .110, .034),
+               (.39, .121, .062), (.48, .108, .094), (.56, .078, .125)]
+    cane = [heel - across * span + np.array((0., rise, -forward))
+            for span, rise, forward in offsets]
+    for i, (start, end) in enumerate(zip(cane, cane[1:])):
+        cyl(start, end, .013 - .0013 * i, 'oar', n=9)
+        segment = end - start
+        cyl(start + .69 * segment, start + .74 * segment,
+            .014 - .0013 * i, 'oar', n=9)
+    lc = cane[-1] - np.array((0., .32, 0.))
+    cyl(cane[-1], lc + np.array((0., .115, 0.)), .003, 'rope', n=6)
+    ribbed_lantern(tuple(lc), 0.068, 0.105, 9, 1.7, mat='glow_prow', dens=1.6, emis=dict(kind='chochin', seed=0.37, gain=0.95, ribs=9, u0=0.56, plain=True))
     for dy in (-0.105, 0.105): cyl((lc[0], lc[1] + dy - 0.006, lc[2]), (lc[0], lc[1] + dy + 0.006, lc[2]), 0.034, 'iron', n=14)
     PROW_LAMP[:] = [float(v) for v in lc]
     OBJ[0] = 'street'; ZONE[0] = 1.0

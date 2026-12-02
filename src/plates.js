@@ -610,13 +610,13 @@ void main(){
 
 const LAMPGLOW_FRAG = /* glsl */`
 precision highp float;
-uniform vec2 uCenter, uRes; uniform float uRadius, uGain, uTime;
+uniform vec2 uCenter, uRes; uniform float uRadius, uGain, uTime, uStreak;
 void main(){
   vec2 p = (gl_FragCoord.xy / uRes * 2.0 - 1.0 - uCenter) * vec2(uRes.x / uRes.y, 1.0) / uRadius;
   float d = length(p), halo = exp(-d * d * 0.55) * 0.16 + exp(-d * d * 0.09) * 0.045;
   // 水裡的倒影：燈正下方一道被水波切碎的暖光
   float below = -p.y - 1.4, wob = sin(below * 5.5 + uTime * 1.7) * 0.22 + sin(below * 13.0 - uTime * 2.6) * 0.1;
-  float streak = step(0.0, below) * exp(-pow((p.x + wob) / 0.7, 2.0)) * exp(-below * 0.55) * (0.55 + 0.45 * sin(below * 21.0 + uTime * 3.1)) * 0.2;
+  float streak = step(0.0, below) * exp(-pow((p.x + wob) / 0.7, 2.0)) * exp(-below * 0.55) * (0.55 + 0.45 * sin(below * 21.0 + uTime * 3.1)) * 0.2 * uStreak;
   gl_FragColor = vec4(vec3(1.0, 0.62, 0.3) * (halo + streak) * uGain, 1.0);
 }`;
 const SPRITE_VERT = /* glsl */`uniform vec4 uRect; varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(mix(uRect.xy, uRect.zw, uv), 0.0, 1.0); }`;
@@ -785,7 +785,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const skyl = new THREE.Points(skylGeo, skylMat); skyl.frustumCulled = false;
   const skylScene = new THREE.Scene(); skylScene.add(skyl);
   const lanterns = { k: 0, on: false, t0: 0 };
-  const lampGlowMat = new THREE.ShaderMaterial({ vertexShader: FS_TRI, fragmentShader: LAMPGLOW_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uCenter: { value: new THREE.Vector2() }, uRes: shared.uRes, uRadius: { value: 0.1 }, uGain: { value: 0 }, uTime: shared.uTime } });
+  const lampGlowMat = new THREE.ShaderMaterial({ vertexShader: FS_TRI, fragmentShader: LAMPGLOW_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uCenter: { value: new THREE.Vector2() }, uRes: shared.uRes, uRadius: { value: 0.1 }, uGain: { value: 0 }, uStreak: { value: 1 }, uTime: shared.uTime } });
   const PROW_LAMP_UV = { desk: [0.128, 0.371, 0.165], m390: [0.222, 0.344, 0.16] };   // 提燈在船頭貼圖裡的位置（u、v 從左上起算）與半高
   const flySize = new THREE.Vector2();
   let set = null;          // { dev, p, meta, stations: [...沿水路排好], extra: {...}, prow }
@@ -1583,8 +1583,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (SHOW_PROW && sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
       const pr = set.prowCamera, b = pr.box, sx = pr.tan * pr.aspect / (viewTan * camera.aspect), sy = pr.tan / viewTan;
       const yaw = Math.atan2(lookAt.x - eye.x, eye.z - lookAt.z), yaw0 = Math.atan2(camTgt.x - camPos.x, camPos.z - camTgt.z);
-      const low = set.p ? 0.13 : 0.05;   // 壓低一點：只露出艏尖，直式畫面尤其不能佔掉正中央
-      const dx = -(yaw - yaw0) * 0.3 / (viewTan * camera.aspect) + (set.p ? 0.16 : 0), dy = -(1 - prowShow) * 1.5 - low + (moving ? Math.sin(time * 0.9) * 0.004 : 0);
+      const afloat = !!pr.afloat;   // 船頭貼圖和各站底圖裡（鏡頭看不到的）那艘船在同一個位置：不能再另外挪，不然燈和它照在水上的光對不起來
+      const low = afloat ? 0 : set.p ? 0.13 : 0.05;   // 壓低一點：只露出艏尖，直式畫面尤其不能佔掉正中央
+      const dx = -(yaw - yaw0) * 0.3 / (viewTan * camera.aspect) + (afloat ? 0 : set.p ? 0.16 : 0), dy = -(1 - prowShow) * 1.5 - low + (moving ? Math.sin(time * 0.9) * 0.004 : 0);
       spriteMat.uniforms.uRect.value.set((b[0] * 2 - 1) * sx + dx, (1 - b[3] * 2) * sy + dy, (b[2] * 2 - 1) * sx + dx, (1 - b[1] * 2) * sy + dy);
       const poses = set.prowSamples;
       if (poses) {
@@ -1596,7 +1597,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
         set.prowInterval = i + weight;
       }
       renderer.render(spriteScene, fsCam);
-      const lampUv = PROW_LAMP_UV[set.dev], R = spriteMat.uniforms.uRect.value;
+      const lampUv = pr.lamp || PROW_LAMP_UV[set.dev], R = spriteMat.uniforms.uRect.value;
+      lampGlowMat.uniforms.uStreak.value = afloat ? 0 : 1;   // 底圖裡已經有真的倒影時，不再疊假的那一道
       if (lampUv && light.on) {
         const lw = lightAt(light.tod);
         lampGlowMat.uniforms.uCenter.value.set(R.x + lampUv[0] * (R.z - R.x), R.w - lampUv[1] * (R.w - R.y));
