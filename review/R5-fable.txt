@@ -1,0 +1,35 @@
+SCORE: 81
+Lighting & atmosphere: 86
+Water: 78
+Materials & surfaces: 76
+Architecture & props: 82
+The boat: 81
+Composition & camera: 83
+UI integration: 84
+
+All 25 PNGs were read. The hero station is the strongest frame (about 86 on its own); the bridge and mid-canal stations and the sunrise end of the slider pull the total down.
+
+What still breaks the illusion (most damaging first)
+
+1. Quay-wall stone reads as a tiled texture. The blocks are oversized, the joints are uniformly dark outlines, and the coping is a perfect bevel. There is no wet band, algae line or staining where wall meets water. Worst on the left wall in desk-pass-boat-scene.png and desk-mid-canal-scene.png; also both walls in desk-bridge-scene.png and tod-desk-bridge-night-scene.png.
+2. Sunrise eaves glow like LED strips. Roof edges carry thin, even, blown-out rim lines under a flat overcast sky with no visible sun, so the light direction is unmotivated. tod-desk-hero-sunrise-scene.png, tod-m390-hero-sunrise-scene.png; mismatched warm fence lighting in tod-desk-bridge-sunrise-scene.png.
+3. The camera-boat bow and lantern look like a pasted overlay. They sit at the same screen position at three stations; the lantern is evenly emissive with no hotspot and throws almost no light onto the bow or water; the arm is a smooth bent tube. desk-mid-canal-scene.png, desk-pass-boat-scene.png, desk-bridge-scene.png, m390-bridge-scene.png.
+4. Water has no contact with objects. The hull and mooring post meet the surface on a clean line: no meniscus, ripple ring, waterline stain or darkening. Ripples show only inside the bright sky-reflection strip; the dark areas are a flat glossy plane. desk-water-closeup.png, desk-boat-closeup.png. Away from the hero the water is a featureless slab with barely any wall reflection: desk-bridge-scene.png, desk-mid-canal-scene.png.
+5. Hard-edged streaky reflection patches beside the bow on mobile look like a raster artefact, not ripples. m390-bridge-scene.png, tod-m390-bridge-sunrise-scene.png (bottom-left).
+6. Plate resolution runs out under the long lens and near frame edges. Blocky, mosaic-like texels appear in the wall behind the boat posts in desk-boat-closeup.png and around the passing boat's lanterns and gunwale on the right of desk-rooms-ui.png.
+7. Beyond the arch, the far walls switch to a fine regular grid at a different scale from the foreground stone, and the canal ends in a flat, backdrop-like facade. m390-bridge-scene.png, tod-m390-bridge-night-scene.png.
+8. The moored boat is too new. Roof shingles and battens are ruler-straight and clean, hull planks are uniform with no wear, damp or waterline grime, and the lanterns glow evenly with no flame core. desk-boat-closeup.png.
+9. Bridge-top foliage is sparse star-shaped leaf cards in silhouette. desk-bridge-scene.png, m390-bridge-scene.png.
+10. Night and sky-lantern skies are blotchy blue noise. The sky lanterns are near-identical orange sprites with no halo in the mist. skylanterns-desk-bridge-scene.png, skylanterns-m390-bridge-scene.png, tod-m390-bridge-night-scene.png.
+11. UI: the mobile room card cuts the bow lantern in half. m390-rooms-ui.png. The desktop rooms layout frames the lantern well, and both hero UIs are clean and legible.
+
+To reach 90+ (priority order)
+
+1. Rebuild the quay walls: smaller, irregular stone with real displacement, broken coping, and a wet/algae/stain gradient in the bottom 30-40 cm. Add moss, drips and efflorescence. Apply the same stone at the same scale beyond the bridge.
+2. Fix water contact and coverage: meniscus and darkening at hull, post and walls, faint ripple rings, ripple normals over the whole surface (not only the sky strip), and legible wall and bridge reflections at the mid-canal and bridge stations. Remove the hard-edged streak artefact on mobile.
+3. Re-light sunrise: drop the eave rim strips, give the sky a directional glow and haze shaft that justify the warm light, and dim the lanterns relative to the sky.
+4. Integrate the bow: lantern flame core with falloff, light spill and reflection on the bow planks and nearby water, a slightly irregular bamboo arm, and a varied screen position and angle per station.
+5. Age the moored boat: warped or uneven shingles, worn plank edges, damp lower hull, soot above the lanterns, flame hotspots.
+6. Raise plate resolution, or limit zoom and parallax, where close-ups and edges show blocky texels.
+7. Thicken the bridge foliage and replace the night sky with a smoother gradient and thin cloud; add size and brightness variance and halos to the sky lanterns.
+8. Mobile: move or resize the room card so it does not bisect the lantern.

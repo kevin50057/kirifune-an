@@ -1,0 +1,32 @@
+SCORE: 79
+Lighting & atmosphere: 84
+Water: 75
+Materials & surfaces: 73
+Architecture & props: 76
+The boat: 78
+Composition & camera: 82
+UI integration: 85
+
+What still breaks the illusion (most damaging first)
+1. Canal walls look like a texture on a flat plane. The same polygonal stone pattern repeats along the walls, with dark crack-like mortar lines and dead-straight coping. There's no displacement, no wet band or algae line at the waterline, and no soft transition where stone meets water. It's the biggest "3D model" signal because it fills a third of every desktop frame: desk-hero-scene, desk-mid-canal-scene, desk-pass-boat-scene, desk-bridge-scene.
+2. Near-field water falls apart on mobile. At the bottom of the frame the water turns into stretched horizontal streaks and speckled noise. It looks like plate stretching or denoise artefacts, not ripples: m390-bridge-scene, tod-m390-bridge-sunrise-scene, tod-m390-bridge-night-scene. On desktop the ripple pattern is a uniform parallel sine field across the whole canal (desk-water-closeup).
+3. The boat isn't sitting in the water. There is no contact darkening, meniscus or small displacement at the hull waterline. The hull's reflection reads like a soft mirrored copy and doesn't break up with the ripples: desk-water-closeup, desk-hero-scene, m390-hero-scene.
+4. The bow lantern is lit but lights nothing. It's a bright emissive object, but there's almost no warm spill on the curved pole, rope coil or bow deck, and only a weak reflection below it. It reads as pasted on: desk-bridge-scene, m390-pass-boat-scene, tod-m390-bridge-night-scene.
+5. The sunrise grade gives rooflines neon edges. Thin, hard, glowing lines run along the eaves like LED strips, while the fog suggests diffuse light. The paper lanterns go flat grey: tod-desk-hero-sunrise-scene, tod-m390-hero-sunrise-scene.
+6. The bridge and what's behind it look built. The arch is a perfect semicircle with a clean edge and stones that look painted on, not real wedge-shaped arch stones. Through the arch on mobile, the canal seems to dead-end at a building sitting on the water, so the world looks like it stops: m390-bridge-scene, skylanterns-m390-bridge-scene.
+7. Mobile bridge plates look upscaled. Close up, the bridge stone is soft and muddy: m390-bridge-scene.
+8. Sky lanterns look composited. They're same-sized orange dots spread evenly with uniform brightness, too sharp for an overcast, misty sky, and with no glow scattering in the mist: skylanterns-m390-hero-scene, skylanterns-desk-bridge-scene.
+9. The street is too clean. Upper floors are generic dark boxes, signage and clutter are sparse, wood has little weathering, and the hull planking has no seams or fasteners. Expert-level, but it adds up: desk-boat-closeup, desk-hero-scene.
+10. UI cards sometimes cover the scene's focal light. On mobile the room card covers the bow lantern, leaving half a lantern at the left edge. On desktop the cards hide most of the water: m390-rooms-ui, desk-rooms-ui.
+
+To reach 90+ (priority order)
+1. Rebuild the canal walls. Use real displacement or individual stone geometry with irregular coping and varied stones (2-3 texture variants plus a breakup mask). Add a dark wet band 20-40 cm above the waterline, algae and moss streaks, and efflorescence.
+2. Fix the near-field water on mobile. Either render the mobile plates with enough foreground coverage or crop and reframe so the stretched area never shows. Swap the single sine ripple for layered, direction-varied normals with distance-based falloff, and make reflections break up with the ripple normals.
+3. Seat the boat in the water. Add a waterline contact shadow and darkening on the hull, a slight wet band on the hull, and reflections that distort with the ripples.
+4. Make the bow lantern light its surroundings. Add a real local light (baked or real-time) on the pole, rope and deck, plus a stretched, rippling reflection beneath it. Add a faint bloom halo in the mist.
+5. Sunrise grade: clamp or soften the rim highlights on eaves and roofs, let the mist scatter the light, and keep the lanterns slightly warm instead of grey.
+6. Bridge: give it a slight segmental or uneven arch, wedge-shaped stones with depth, and staining under the arch. Extend the canal beyond the bridge with a visible bend or continuation so the space doesn't end.
+7. Mobile plates: render at the right resolution and crop for the 390 px portrait framing instead of upscaling the desktop framing.
+8. Sky lanterns: vary size, depth, speed and brightness, add a mist glow, and cluster them less evenly.
+9. Dress the street: more weathering on wood and plaster, small clutter (buckets, bicycles, signboards, potted plants, cables), and hull plank seams.
+10. Mobile UI: place cards so the bow lantern stays visible, or nudge the camera so the lantern sits clear of the card.

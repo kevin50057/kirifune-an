@@ -91,6 +91,9 @@ async def run(b, name, w, h, dpr, reduced):
     await pg.click("#edit"); R["editBack"]=await pg.evaluate("!document.querySelector('#form').hidden")
     await pg.click("#form button[type=submit]"); await pg.wait_for_timeout(500)
     await pg.click("#done a[href='#top']"); await pg.wait_for_timeout(2500)
+    for _ in range(12):   # 同上：等捲動真的停在頁首
+        if await pg.evaluate("Math.round(scrollY)") <= 2: break
+        await pg.wait_for_timeout(1000)
     R["backTopScrollY"]=await pg.evaluate("Math.round(scrollY)")
     R["overflowX"]=await pg.evaluate("document.documentElement.scrollWidth - innerWidth")
     # 每個頁內連結（頂欄、目錄、頁尾、各段的按鈕）點下去都要落在目標章節
@@ -98,7 +101,11 @@ async def run(b, name, w, h, dpr, reduced):
     land={}
     for hf in hrefs:
         await pg.evaluate("h=>[...document.querySelectorAll('a[href=\"'+h+'\"]')].find(a=>a.offsetParent).click()", hf); await pg.wait_for_timeout(600 if reduced else 2600)
-        land[hf]=await pg.evaluate("h=>Math.round(document.querySelector(h).getBoundingClientRect().top)", hf)
+        top=await pg.evaluate("h=>Math.round(document.querySelector(h).getBoundingClientRect().top)", hf)
+        for _ in range(12):   # 軟體繪製時捲動和章節進場動畫會拖到幾秒後才停：等位置不再變動再量
+            if -2 <= top <= 90: break
+            await pg.wait_for_timeout(1000); top=await pg.evaluate("h=>Math.round(document.querySelector(h).getBoundingClientRect().top)", hf)
+        land[hf]=top
     R["links"]=land; R["linksOk"]=len(land)>=8 and all(-2<=v<=90 for v in land.values())
     await pg.evaluate("scrollTo(0,0)"); await pg.wait_for_timeout(800)
     # 光線與拆解：每顆鈕都要有反應
