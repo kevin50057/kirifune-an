@@ -712,25 +712,25 @@ void main(){
 }`;
 const BOAT_FRAG = /* glsl */`
 precision highp float;
-uniform sampler2D tBoat, tMask; uniform vec4 uBox; uniform vec2 uPlateTan, uInset, uRes;
+uniform sampler2D tBoat, tMask; uniform vec4 uBox; uniform vec2 uPlateTan, uInset, uRes, uLayout, uCSky, uCSun, uCLan, uCWin, uCGlow;
 uniform vec3 uPO, uPR, uPU, uPF;
 uniform vec3 uWSky, uWSun, uWLan, uWWin; uniform float uExpo, uOpacity, uAddW, uTime, uCalm, uSeed, uAspect, uBase;
 varying vec3 vSt, vW;
 ${GRAIN_GLSL}
 ${LIGHT_COLOR_GLSL}
 float bn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-vec4 tileAt(vec2 t, float c, float r){ t = clamp(t, uInset, 1.0 - uInset); return texture2D(tBoat, vec2((c + t.x) / 3.0, 1.0 - (r + t.y) / 2.0)); }
+vec4 tileAt(vec2 t, vec2 cell){ t = clamp(t, uInset, 1.0 - uInset); return texture2D(tBoat, vec2((cell.x + t.x) / uLayout.x, 1.0 - (cell.y + t.y) / uLayout.y)); }
 vec3 lift(vec3 x){ return max(grade(vec3(uBase) + x) - grade(vec3(uBase)), 0.0); }   // 加在已經調好色的畫面上：取曲線在這個亮度附近的增量
 void main(){
   vec3 pd = vSt - uPO;
   vec2 p = 0.5 + 0.5 * vec2(dot(pd, uPR), dot(pd, uPU)) / (max(dot(pd, uPF), 1e-4) * uPlateTan);
   vec2 t = vec2((p.x - uBox.x) / (uBox.z - uBox.x), ((1.0 - p.y) - uBox.y) / (uBox.w - uBox.y));
   if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) discard;
-  vec4 sky = tileAt(t, 0.0, 0.0);
+  vec4 sky = tileAt(t, uCSky);
   float a = sky.a;
-  vec3 boat = dec(sky.rgb) * uWSky + dec(tileAt(t, 1.0, 0.0).rgb) * uWSun + dec(tileAt(t, 2.0, 0.0).rgb) * uWLan + dec(tileAt(t, 0.0, 1.0).rgb) * uWWin;
+  vec3 boat = dec(sky.rgb) * uWSky + dec(tileAt(t, uCSun).rgb) * uWSun + dec(tileAt(t, uCLan).rgb) * uWLan + dec(tileAt(t, uCWin).rgb) * uWWin;
   vec3 cb = finish(grade(boat * uExpo), gl_FragCoord.xy / uRes, uAspect, uSeed);
-  vec3 light = dec(tileAt(t, 2.0, 1.0).rgb);              // 燈芯的泛光（第六格）
+  vec3 light = dec(tileAt(t, uCGlow).rgb);                // 燈芯的泛光
   vec3 add = lift(light * uWLan.x * uExpo);
   vec2 v = gl_FragCoord.xy / uRes - vec2(0.5, 0.56); v.x *= clamp(uAspect, 0.75, 1.3);
   add *= 1.0 - 0.3 * smoothstep(0.32, 1.0, length(v) * 1.35);
@@ -1123,6 +1123,12 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       }
     }
   }
+  function fitTexture(img) {   // 超過這台裝置 WebGL 最大貼圖邊長的圖：先在畫布上縮到放得下（不然整張會是黑的）
+    const max = renderer.capabilities.maxTextureSize, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    if (Math.max(w, h) <= max) return img;
+    const k = max / Math.max(w, h), cv = document.createElement('canvas'); cv.width = Math.floor(w * k); cv.height = Math.floor(h * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); stats.downsized = (stats.downsized || 0) + 1; return cv;
+  }
   function buildBoatGeometry(st, px) {   // 船層的網格：距離圖在算圖端已經補滿，沒有前後落差，直接攤開
     const [GW, GH] = st.bp.grid || st.grid, nx = GW + 1, ny = GH + 1, d = px.data;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2);
@@ -1248,11 +1254,13 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       st.plateTex = mat.uniforms.tPlate.value;
       const mesh = new THREE.Mesh(geometry, mat); mesh.frustumCulled = false;
       if (boatInputs && !owner.disposed) {
-        const [bImg, bPx] = boatInputs, tBoat = await stage(tex(bImg));
+        const [bImg0, bPx] = boatInputs, bImg = fitTexture(bImg0), tBoat = await stage(tex(bImg));
+        const layout = st.bp.layout || [3, 2], cells = st.bp.cells || { sky: [0, 0], sun: [1, 0], lan: [2, 0], win: [0, 1], glow: [2, 1] };   // 舊的試片是三欄兩列
         const bm = new THREE.ShaderMaterial({ vertexShader: BOAT_VERT, fragmentShader: BOAT_FRAG, transparent: true, depthTest: false, depthWrite: false,
           blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
           uniforms: { tBoat: { value: tBoat }, tMask: { value: tMask }, uBox: { value: new THREE.Vector4(...st.bp.box) }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) },
-            uInset: { value: new THREE.Vector2(1.5 * 3 / bImg.width, 1.5 * 2 / bImg.height) }, ...plateBasis(st), uOpacity: { value: 1 }, uAddW: { value: 1 }, uDrop: { value: 0 },
+            uInset: { value: new THREE.Vector2(1.5 * layout[0] / bImg.width, 1.5 * layout[1] / bImg.height) }, uLayout: { value: new THREE.Vector2(...layout) },
+            uCSky: { value: new THREE.Vector2(...cells.sky) }, uCSun: { value: new THREE.Vector2(...cells.sun) }, uCLan: { value: new THREE.Vector2(...cells.lan) }, uCWin: { value: new THREE.Vector2(...cells.win) }, uCGlow: { value: new THREE.Vector2(...cells.glow) }, ...plateBasis(st), uOpacity: { value: 1 }, uAddW: { value: 1 }, uDrop: { value: 0 },
             uWSky: relightMat.uniforms.uWSky, uWSun: relightMat.uniforms.uWSun, uWLan: relightMat.uniforms.uWLan, uWWin: relightMat.uniforms.uWWin, uExpo: relightMat.uniforms.uExpo,
             uTime: shared.uTime, uCalm: shared.uCalm, uSeed: shared.uSeed, uAspect: shared.uAspect, uRes: shared.uRes, uBase: shared.uBoatBase } });
         st.boat = new THREE.Mesh(buildBoatGeometry(st, bPx), bm); st.boat.frustumCulled = false; st.boat.matrixAutoUpdate = false;
@@ -1839,7 +1847,10 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       if (!lead.boat) requestStation(lead);
       const pa = A?.boat ? A : lead.boat ? lead : null, pb = B && w > 0.001 ? (B.boat ? B : lead.boat ? lead : null) : null;
       boatPose(camPos, camTgt, boatNow);
-      if (moving) boatNow.multiply(boatBob.makeTranslation(0, Math.sin(time * 0.9) * 0.006, 0));
+      if (moving) {   // 船在水上：上下幾毫米、左右晃不到半度
+        boatNow.multiply(boatBob.makeTranslation(0, Math.sin(time * 0.9) * 0.006, 0));
+        boatNow.multiply(boatBob.makeRotationZ(Math.sin(time * 0.61 + 1.3) * 0.004));
+      }
       if (pa && pb && pa !== pb) { drawBoat(pa, 1, 1 - w); drawBoat(pb, w, w); api.boatDrawn = [pa.name, pb.name, +w.toFixed(3)]; }
       else if (pa || pb) { drawBoat(pa || pb, 1, 1); api.boatDrawn = [(pa || pb).name]; }
     }
@@ -2107,7 +2118,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     get gpu() { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); },
     get renderInfo() { const i = renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries }; },
     debugCam: (p, t, f = 40, focus = 0) => { dbgCam = p ? { p, t, f, focus } : null; if (!moving && ready) render(); },
-    info: () => ({ sim: [SIM_W, SIM_H], drawing: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(), pr: api.quality.pr, quality: api.quality.level, time, moving, set: set ? set.dev : null, plates: stats.plates, station: api.station, nextStation: api.nextStation, displayStation: api.displayStation, rightCamera: api.rightCamera, rightMixed: api.rightMixed, rightPending: holdingRight, prowSample: sprite.visible ? set?.prowInterval ?? null : null, prowLighting: !sprite.visible ? null : spriteMat.uniforms.uLayered.value ? 'layered' : 'static', blend: api.blend, leg: api.leg }),
+    info: () => ({ maxTexture: renderer.capabilities.maxTextureSize, downsized: stats.downsized || 0, sim: [SIM_W, SIM_H], drawing: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(), pr: api.quality.pr, quality: api.quality.level, time, moving, set: set ? set.dev : null, plates: stats.plates, station: api.station, nextStation: api.nextStation, displayStation: api.displayStation, rightCamera: api.rightCamera, rightMixed: api.rightMixed, rightPending: holdingRight, prowSample: sprite.visible ? set?.prowInterval ?? null : null, prowLighting: !sprite.visible ? null : spriteMat.uniforms.uLayered.value ? 'layered' : 'static', blend: api.blend, leg: api.leg }),
   };
   return api;
 }

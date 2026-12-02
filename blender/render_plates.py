@@ -317,6 +317,10 @@ def make_pbr():
                 geo = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
                 nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.7; nz.inputs['Detail'].default_value = 6.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
                 ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.36; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
+                if wet == 1:   # 濕線不是一條等高線：石縫和水痕把濕氣往上帶出一條條舌頭，有的地方高、有的地方幾乎貼水
+                    mpv = N.new('ShaderNodeMapping'); mpv.inputs['Scale'].default_value = (11.0, 11.0, 0.8); L.new(geo.outputs['Position'], mpv.inputs[0])
+                    nzv = N.new('ShaderNodeTexNoise'); nzv.inputs['Scale'].default_value = 1.0; nzv.inputs['Detail'].default_value = 2.0; L.new(mpv.outputs[0], nzv.inputs['Vector'])
+                    ma2 = N.new('ShaderNodeMath'); ma2.operation = 'MULTIPLY_ADD'; ma2.inputs[1].default_value = -float(os.environ.get('WET_TONGUE', 0.2)); L.new(nzv.outputs[0], ma2.inputs[0]); L.new(ma.outputs[0], ma2.inputs[2]); ma = ma2
                 top = float(os.environ.get('WET_TOP', 0.36)) if wet == 1 else 0.16
                 mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = top - 0.11; mr.inputs['From Max'].default_value = top; L.new(ma.outputs[0], mr.inputs['Value'])   # 0 濕 → 1 乾
                 mg = N.new('ShaderNodeMapRange'); mg.inputs['From Min'].default_value = top - 0.3; mg.inputs['From Max'].default_value = top - 0.12; L.new(ma.outputs[0], mg.inputs['Value'])   # 0 青苔 → 1 無
@@ -324,6 +328,12 @@ def make_pbr():
                 inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(mr.outputs[0], inv.inputs[1]); L.new(inv.outputs[0], wm.inputs[0]); L.new(col, wm.inputs[6])
                 am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.56, 0.8, 0.36)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
                 rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.52)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
+                if wet == 1:   # 貼水那幾公分：一層暗綠、滑溜的藻膜，上緣不齊
+                    sz_ = N.new('ShaderNodeMath'); sz_.operation = 'MULTIPLY_ADD'; sz_.inputs[1].default_value = -0.05; L.new(nz.outputs[0], sz_.inputs[0]); L.new(sp.outputs['Z'], sz_.inputs[2])
+                    sl_ = N.new('ShaderNodeMapRange'); sl_.inputs['From Min'].default_value = -0.01; sl_.inputs['From Max'].default_value = 0.05; L.new(sz_.outputs[0], sl_.inputs['Value'])   # 0 藻膜 → 1 無
+                    si_ = N.new('ShaderNodeMath'); si_.operation = 'SUBTRACT'; si_.inputs[0].default_value = 1.0; L.new(sl_.outputs[0], si_.inputs[1])
+                    sm_ = N.new('ShaderNodeMix'); sm_.data_type = 'RGBA'; sm_.blend_type = 'MULTIPLY'; sm_.inputs[7].default_value = (0.42, 0.5, 0.32, 1); L.new(si_.outputs[0], sm_.inputs[0]); L.new(col, sm_.inputs[6]); col = sm_.outputs[2]
+                    sr_ = N.new('ShaderNodeMix'); sr_.data_type = 'FLOAT'; sr_.inputs[2].default_value = 0.2; L.new(sl_.outputs[0], sr_.inputs[0]); L.new(rough, sr_.inputs[3]); rough = sr_.outputs[0]
             if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
                 g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
                 mps = N.new('ShaderNodeMapping'); mps.inputs['Scale'].default_value = (7.0, 7.0, 0.45); L.new(g2.outputs['Position'], mps.inputs[0])
@@ -1236,8 +1246,8 @@ def boat_depth(s):
 
 def boat_plate(s, name, expo, bloomed):
     """船層：同一台相機再算一次，只有自己那艘船入鏡（其餘的東西 holdout：鏡頭看不到，但照樣反光、擋光、打光）、霧不入鏡。
-    存成一張 3×2 的圖：天光、日出、提燈（含自己那盞燈照在船上的光）、紙窗四層船身（直接光量，alpha＝覆蓋率），
-    第六格是燈芯的泛光（以提燈的權重疊加，連船身一起蓋）；第五格留空。那盞燈照在水上、霧裡的光在各站的提燈層裡。"""
+    存成一張 2×3 的圖：天光、日出、提燈（含自己那盞燈照在船上的光）、紙窗四層船身（直接光量，alpha＝覆蓋率），
+    右下那格是燈芯的泛光（以提燈的權重疊加，連船身一起蓋）；左下留空。那盞燈照在水上、霧裡的光在各站的提燈層裡。"""
     from PIL import Image
     keep = {}
     for o_ in bpy.data.objects:
@@ -1271,15 +1281,17 @@ def boat_plate(s, name, expo, bloomed):
     def tile(lin, alpha):
         enc = (np.maximum(lin, 0) / (1 + np.maximum(lin, 0))) ** (1 / 2.2)
         return Image.fromarray(np.dstack([np.uint8(np.clip(enc * 255 + .5, 0, 255)), np.uint8(np.clip(alpha * 255 + .5, 0, 255))]))
-    atlas = Image.new('RGBA', (cw * 3, ch * 2))
-    for k, g_ in enumerate(('sky', 'sun', 'lan', 'win')):
+    # 兩欄三列：桌機最寬 2 × 1728 = 3456 px，手機也在 4096 以內（有些手機的 WebGL 最大貼圖就是 4096）
+    CELLS = dict(sky=(0, 0), sun=(1, 0), lan=(0, 1), win=(1, 1), glow=(1, 2))
+    atlas = Image.new('RGBA', (cw * 2, ch * 3))
+    for g_ in ('sky', 'sun', 'lan', 'win'):
         lin = np.stack([down(G[g_][:, :, c] * expo) for c in range(3)], -1) / np.maximum(cov, 0.004)[..., None]   # 直接光量（未乘覆蓋率）
-        atlas.paste(tile(lin * (cov[..., None] > 0.004), cov), (k % 3 * cw, k // 3 * ch))
-    atlas.paste(tile(np.stack([down(glow[:, :, c]) for c in range(3)], -1), np.ones_like(cov)), (2 * cw, ch))
+        atlas.paste(tile(lin * (cov[..., None] > 0.004), cov), (CELLS[g_][0] * cw, CELLS[g_][1] * ch))
+    atlas.paste(tile(np.stack([down(glow[:, :, c]) for c in range(3)], -1), np.ones_like(cov)), (CELLS['glow'][0] * cw, CELLS['glow'][1] * ch))
     f = '%s-%s-bp.webp' % (DEVICE, name); atlas.save(os.path.join(POUT, f), quality=int(os.environ.get('BP_Q', 90)), method=6, exact=True)
     grid = boat_depth(dict(s, name=name))
     print('boat plate', name, 'rows from', y0, 'tile', cw, ch, round(time.time() - t0, 1), 's')
-    return dict(atlas=f, depth='%s-%s-bpd.png' % (DEVICE, name), box=[0, round(y0 / RH, 5), 1, 1], grid=grid)
+    return dict(atlas=f, depth='%s-%s-bpd.png' % (DEVICE, name), box=[0, round(y0 / RH, 5), 1, 1], grid=grid, layout=[2, 3], cells=CELLS)
 
 
 meta = {}

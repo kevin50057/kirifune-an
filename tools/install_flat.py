@@ -19,6 +19,10 @@ for dev in ('desk', 'm390'):
             f = SRC / f'{dev}-{name}{suf}'
             if not f.exists(): sys.exit(f'missing {f}')
             shutil.copyfile(f, DST / f.name)
+        for key in ('atlas', 'depth') if st.get('bp') else ():   # R7：自己那艘船的船層
+            f = SRC / st['bp'][key]
+            if not f.exists(): sys.exit(f'missing {f}')
+            shutil.copyfile(f, DST / f.name)
     stale = [f for f in DST.glob(f'{dev}-*') if f.name.split('-')[1].split('.')[0] not in meta['stations'] and 'prow' not in f.name and not f.name.endswith('.webp')]
     for f in stale: f.unlink()
     if (SRC / f'{dev}-prow.png').exists(): shutil.copyfile(SRC / f'{dev}-prow.png', DST / f'{dev}-prow.png')
