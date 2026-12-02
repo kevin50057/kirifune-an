@@ -198,8 +198,8 @@ const TOD_KEYS = [
   { t: 0.0, sky: 0.1, tint: [0.75, 0.9, 1.25], sun: 0.0, lan: 1.05, win: 1.0, expo: 1.15 },
   { t: 0.35, sky: 1.0, tint: [1.0, 1.0, 1.0], sun: 0.0, lan: 1.0, win: 1.0, expo: 1.0 },
   { t: FIRST_LIGHT, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },
-  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 0.6, lan: 0.8, win: 0.6, expo: 0.8 },
-  { t: 1.0, sky: 3.0, tint: [1.22, 1.0, 0.84], sun: 1.6, lan: 0.3, win: 0.22, expo: 0.74 },
+  { t: 0.7, sky: 2.3, tint: [1.12, 0.98, 0.9], sun: 1.0, lan: 0.8, win: 0.6, expo: 0.8 },
+  { t: 1.0, sky: 2.7, tint: [1.2, 1.0, 0.86], sun: 2.8, lan: 0.3, win: 0.22, expo: 0.8 },
 ];
 export const TOD_DEFAULT = 0.35;
 function lightAt(t) {
