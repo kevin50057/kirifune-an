@@ -964,6 +964,19 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     const t = new THREE.Texture(img); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = mips;
     t.minFilter = mips ? THREE.LinearMipmapLinearFilter : linear ? THREE.LinearFilter : THREE.NearestFilter; t.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
   }
+  // Handing several screen-sized images to the GPU in the very frame that first shows them is the stutter
+  // felt while scrolling. Once the scene is running, new images go up one per frame, ahead of use.
+  const uploads = [];
+  const nextTick = (fn) => (document.hidden ? setTimeout(fn, 16) : requestAnimationFrame(() => fn()));
+  function pumpUploads() {
+    const job = uploads.shift();
+    if (job) { if (!contextLost) renderer.initTexture(job.texture); job.done(job.texture); }
+    if (uploads.length) nextTick(pumpUploads);
+  }
+  function warm(texture) {
+    if (!ready || !moving) return Promise.resolve(texture);   // 第一張畫面與靜止模式：不必等
+    return new Promise((done) => { uploads.push({ texture, done }); if (uploads.length === 1) nextTick(pumpUploads); });
+  }
   function auxiliarySize(image) {
     // Edge softness and lamp streaks describe the scene, independent of the master plate resolution.
     const scale = Math.min(0.25, 468 / Math.max(image.width, image.height));
@@ -1161,9 +1174,14 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       const loadPhoto = st.name === 'hero' ? loadImage : loadDecodedImage;
       const [img, msk, px] = await Promise.all([loadPhoto(stationImage(owner, st, '.jpg')), loadPhoto(stationImage(owner, st, '-m.png')), loadPixels(stationImage(owner, st, '-d.png'))]);
       if (owner.disposed || st.active === false) return;
+      const made = [], stage = async (t) => { made.push(t); await warm(t); return t; };
+      const tPlate = await stage(tex(img, true, true)), tMask = await stage(tex(msk)), tEdge = await stage(edgeTex(msk)), tGlow = await stage(glowTex(img));
+      const geometry = buildGeometry(st, px, msk);
+      if (ready && moving) await new Promise(nextTick);
+      if (owner.disposed || st.active === false) { for (const t of made) t.dispose(); geometry.dispose(); return; }
       const mat = new THREE.ShaderMaterial({
         vertexShader: PLATE_VERT, fragmentShader: PLATE_FRAG, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true,
-        uniforms: { ...shared, tPlate: { value: tex(img, true, true) }, tMask: { value: tex(msk) }, tEdge: { value: edgeTex(msk) }, tGlow: { value: glowTex(img) }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) }, ...plateBasis(st), uAlpha: { value: 1 }, uFeather: { value: 0 }, uRelit: { value: 0 }, uGrid: { value: new THREE.Vector2(st.grid[0], st.grid[1]) } },
+        uniforms: { ...shared, tPlate: { value: tPlate }, tMask: { value: tMask }, tEdge: { value: tEdge }, tGlow: { value: tGlow }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) }, ...plateBasis(st), uAlpha: { value: 1 }, uFeather: { value: 0 }, uRelit: { value: 0 }, uGrid: { value: new THREE.Vector2(st.grid[0], st.grid[1]) } },
       });
       if (st.portLamps) {
         // Each side of a dissolve must reflect the lamps present in its own photograph.
@@ -1174,7 +1192,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       mat.uniforms.uMipOffset = { value: Math.log2(img.naturalWidth / (owner.dev === 'desk' ? 1728 : 864)) };
       mat.uniforms.uDetailedPlate = { value: st.spp >= 512 || st.screenOnly ? 1 : 0 };
       st.plateTex = mat.uniforms.tPlate.value;
-      const mesh = new THREE.Mesh(buildGeometry(st, px, msk), mat); mesh.frustumCulled = false;
+      const mesh = new THREE.Mesh(geometry, mat); mesh.frustumCulled = false;
       st.mesh = mesh; stats.plates++;
     })().finally(() => { st.loading = null; });
     return st.loading;
@@ -1277,6 +1295,20 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     st.lit.texture.colorSpace = THREE.NoColorSpace;
     st.litKey = ''; stats.relitStations++;
   }
+  const noSun = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); noSun.colorSpace = THREE.NoColorSpace; noSun.needsUpdate = true;
+  let sunWarm = false;
+  const sunWanted = () => sunWarm || light.solo === 'sun' || Math.max(light.tod, light.want) > FIRST_LIGHT;
+  function loadSun(st) {
+    if (!st.layerTex || st.hasSun || st.sunLoading || performance.now() < (st.sunRetryAt || 0)) return;
+    const token = loadToken, layers = st.layerTex;
+    st.sunLoading = loadDecodedImage(stationImage(set, st, '-sun.jpg')).then(async (im) => {
+      const sun = await warm(tex(im));
+      st.sunLoading = null;
+      if (token !== loadToken || st.layerTex !== layers) { sun.dispose(); return; }
+      layers[1] = sun; st.hasSun = true; st.sunAt = moving ? performance.now() : 0; st.litKey = '';
+      if (!moving && ready) render();
+    }).catch(() => { st.sunLoading = null; st.sunRetryAt = performance.now() + 4000; setTimeout(() => { if (!moving && ready) render(); }, 4050); });
+  }
   function loadLayers(st) {
     if (!st.hasLayers || st.layerTex) return;
     if (st.previewImage && !st.previewTex) {
@@ -1286,14 +1318,20 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (st.layersLoading || st.layerRetry) return;
     const token = loadToken;
     const compact = !st.useMaster && st.compactLights === 'avif-v1' && constrainedConnection();
-    st.layersLoading = Promise.all(LAYERS.map(group => {
-      const suffix = '-' + group;
-      return loadDecodedImage(stationImage(set, st, suffix + '.jpg'),
-        compact ? stationImage(set, st, suffix + '-v1.avif') : undefined);
-    })).then((imgs) => {
+    const layerImage = (group) => loadDecodedImage(stationImage(set, st, '-' + group + '.jpg'),
+      compact ? stationImage(set, st, '-' + group + '-v1.avif') : undefined);
+    // The direct-sun layer has zero weight until first light is past, which the scroll-driven clock never
+    // reaches. It is fetched when the visitor opens the time control (or a view that shows it); until then
+    // a black texel stands in — the same zero contribution, one image fewer per camera.
+    const withSun = sunWanted();
+    st.layersLoading = Promise.all(LAYERS.map(group => group === 'sun' && !withSun ? null : layerImage(group))).then(async (imgs) => {
+      const live = () => token === loadToken && st.mesh && st.wantLayers;
+      const made = live() ? imgs.map((im) => im ? tex(im) : noSun) : [];
+      for (const t of made) if (t !== noSun && live()) await warm(t);
       st.layersLoading = null;
-      if (token !== loadToken || !st.mesh || !st.wantLayers) return;
-      st.layerTex = imgs.map((im) => tex(im));
+      if (!live()) { for (const t of made) if (t !== noSun) t.dispose(); return; }
+      st.layerTex = made;
+      st.hasSun = withSun; st.sunAt = 0;
       relightTarget(st);
       st.previewTex?.dispose(); st.previewTex = null;
       st.litKey = ''; st.layerFailures = 0;
@@ -1313,8 +1351,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     clearTimeout(st.layerRetry); st.layerRetry = null;
     if (!st.lit) return;
     st.previewTex?.dispose(); st.previewTex = null;
-    for (const t of st.layerTex || []) t.dispose();
-    st.lit.dispose(); st.lit = null; st.layerTex = null; stats.relitStations--;
+    for (const t of st.layerTex || []) if (t !== noSun) t.dispose();
+    st.lit.dispose(); st.lit = null; st.layerTex = null; st.hasSun = false; stats.relitStations--;
     if (st.mesh) { st.mesh.material.uniforms.tPlate.value = st.plateTex; st.mesh.material.uniforms.uRelit.value = 0; }
   }
   function relight(st) {
@@ -1329,9 +1367,14 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       u.uAtlasInset.value.set(0.5 / st.previewImage.width, 0.5 / st.previewImage.height);
       u.tSky.value = u.tSun.value = u.tLan.value = u.tWin.value = null;
     }
+    // A sun layer that arrives after the others eases in over half a second.
+    const sunW = u.uWSun.value.x, sunK = !st.layerTex || st.hasSun ? (st.sunAt ? clamp01((performance.now() - st.sunAt) / 550) : 1) : 0;
+    if (sunK >= 1) st.sunAt = 0;
+    u.uWSun.value.setScalar(sunW * sunK * sunK * (3 - 2 * sunK));
     fsMesh.material = relightMat;
     renderer.setRenderTarget(st.lit); renderer.render(fsScene, fsCam); renderer.setRenderTarget(null);
-    st.litKey = light.key; stats.relights++;
+    u.uWSun.value.setScalar(sunW);
+    st.litKey = sunK < 1 && st.hasSun ? '' : light.key; stats.relights++;
     st.mesh.material.uniforms.tPlate.value = st.lit.texture; st.mesh.material.uniforms.uRelit.value = 1;
   }
   function updateLight(dt) {
@@ -1658,13 +1701,14 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (light.on) {
       const S = set.stations, ia = S.indexOf(A0), near = new Set([A0, B0, ia >= 0 && !set.p ? S[ia + 2] : null]);   // 多備一站（下一張）；直式那組在手機上跑，記憶體留給畫面，只留眼前兩站
       for (const s of set.rightViews) if (s.active) near.add(s);
+      const wantSun = sunWanted();
       for (const s of [...S, ...set.extra, ...set.rightViews]) {
         if (s === A0 || s === B0 || s.active) {
           s.wantLayers = true;
-          if (s.mesh) loadLayers(s);
+          if (s.mesh) { loadLayers(s); if (wantSun) loadSun(s); }
         } else if (near.has(s)) {
           s.wantLayers = true;
-          if (s.mesh && !api.busy) loadLayers(s);
+          if (s.mesh && !api.busy) { loadLayers(s); if (wantSun) loadSun(s); }
         } else if (s.lit || s.wantLayers) dropLayers(s);
       }
       // Keep the next camera ready, but only follow the changing time of day
@@ -1847,13 +1891,18 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
 
   /* 尺寸 */
   // 畫質調節：連續量到每幀超過 24 毫秒，就把畫布的像素倍率降一級（2 → 1.75 → … → 0.75）。只降不升，避免來回跳
-  let prCap = 2; const gov = { acc: 0, n: 0, slow: 0 }, pinned = window.CANAL_QUALITY === 'high', quality = { level: 0, pr: 1 };
+  let prCap = 2; const gov = { dts: new Float32Array(45), n: 0, slow: 0 }, pinned = window.CANAL_QUALITY === 'high', quality = { level: 0, pr: 1 };
   function govern(dt) {
     if (pinned || time < 3) return;
-    gov.acc += dt; if (++gov.n < 45) return;
-    const avg = gov.acc / gov.n; gov.acc = gov.n = 0;
-    if (avg <= 0.024) { gov.slow = 0; return; }
-    if (++gov.slow >= 2 && prCap > 0.75) { prCap = Math.max(0.75, Math.min(prCap, window.devicePixelRatio || 1) - 0.25); quality.level++; gov.slow = 0; resize(); }
+    gov.dts[gov.n++] = dt; if (gov.n < 45) return;
+    const mid = Array.from(gov.dts).sort((x, y) => x - y)[22]; gov.n = 0;   // 中位數：載入新一站時那一兩格的停頓不算進來
+    if (mid <= 0.024) { gov.slow = 0; return; }
+    // 稍慢：連續兩次才降一級。明顯跟不上（不到每秒三十格）：馬上照差距一次降到位，不讓人卡十幾秒才順
+    if (++gov.slow >= (mid > 0.034 ? 1 : 2) && prCap > 0.75) {
+      const now = Math.min(prCap, window.devicePixelRatio || 1), fit = now * Math.sqrt(0.019 / mid);
+      prCap = Math.max(0.75, Math.min(now - 0.25, Math.max(now - 0.75, fit)));
+      quality.level++; gov.slow = 0; resize();
+    }
   }
   function resize() {
     if (contextLost) return;
@@ -1947,8 +1996,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     probe, stats, quality, _shared: shared, _tod: TOD_KEYS, busy: false,
     set noRelight(v) { noRelight = !!v; }, get noRelight() { return noRelight; },
     // 時段：0 深夜、0.35 破曉前、1 日出；傳 null 回到「跟著捲動走」
+    warmSun() { sunWarm = true; if (!moving && ready) render(); },   // 時段控制一打開就先把日光層抓回來
     setTod(v) { light.manual = v == null ? null : clamp01(+v); if (!moving && ready) { updateLight(0); render(); requestAnimationFrame(() => { if (!moving) render(); }); } },
-    get light() { return { tod: +light.tod.toFixed(3), want: +light.want.toFixed(3), manual: light.manual, on: !!light.resolution, available: !!light.available, resolution: light.resolution || null, solo: light.solo, relit: stats.relitStations || 0 }; },
+    get light() { return { tod: +light.tod.toFixed(3), want: +light.want.toFixed(3), manual: light.manual, on: !!light.resolution, available: !!light.available, resolution: light.resolution || null, solo: light.solo, relit: stats.relitStations || 0, sunPending: !!set && sunWanted() && [...set.stations, ...set.extra, ...set.rightViews].some((st) => st.layersLoading || st.sunLoading || st.sunAt || (st.layerTex && !st.hasSun)) }; },
     // 拆解模式：view = 0 成品、1 深度、2 水面遮罩、3 漣漪模擬；solo = 只看其中一層光；wire = 疊上深度網格的線框
     stress(k = 1) { k = Math.max(0.5, Math.min(4, +k || 1)); if (k !== 1 && (quality.boost || 1) === 1) gov.keep = [prCap, quality.level]; if (k === 1 && gov.keep) { [prCap, quality.level] = gov.keep; gov.keep = null; } quality.boost = k; gov.slow = 0; gov.acc = gov.n = 0; resize(); return quality.pr; },   // 量測用：把畫布每邊像素放大 k 倍，看還剩多少餘裕
     setLanterns(v) { lanterns.on = !!v; if (!moving) { lanterns.k = lanterns.on ? 1 : 0; if (ready) render(); } }, get lanterns() { return +lanterns.k.toFixed(2); },

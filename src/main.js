@@ -252,7 +252,7 @@ if (canal && dock) {
     document.documentElement.classList.toggle('light-on', !todBox.hidden);
     requestScroll();
   };
-  todBtn.addEventListener('click', () => { if (!lab.hidden) setLab(false); open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
+  todBtn.addEventListener('click', () => { canal.warmSun?.(); if (!lab.hidden) setLab(false); open(todBtn, todBox, todBox.hidden); if (!todBox.hidden) todRange.focus({ preventScroll: true }); });
 
   const NOTES = {
     v0: '街景是 Blender Cycles 離線算好的底圖；水的波動、霧、光暈、燭火的明滅在瀏覽器裡即時算。',
