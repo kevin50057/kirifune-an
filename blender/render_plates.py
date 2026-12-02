@@ -57,17 +57,23 @@ def bend_house(cx, cz, width, yaw, seed):
     # the two foundations lets the sightline continue around the corner.
     a,b=-width/2-.14,width/2+.14
     front, rear = -.64, 3.7
-    quad(local(front,-.10,a),local(front,-.10,b),local(front,Y0,b),local(front,Y0,a),'stone_wall')
-    for edge in (a,b):
-        quad(local(front,-.10,edge),local(rear,-.10,edge),local(rear,Y0,edge),local(front,Y0,edge),'stone_wall')
-    quad(local(front,Y0,a),local(front,Y0,b),local(rear,Y0,b),local(rear,Y0,a),'stone_pave')
-    bar(local(front,Y0+.015,a),local(front,Y0+.015,b),.14,.09,'stone_cope')
+    # Build a battered quay with a clipped corner on the inside of the bend.
+    ends=[(a,.54),(a+.23,.18),(a+.56,0),(b-.60,0),(b-.26,.16),(b,.50)]
+    def rim(z,inset,h):
+        return local(front+inset-(Y0-h)*.20,h,z)
+    for (z0,i0),(z1,i1) in zip(ends,ends[1:]):
+        t0,t1=rim(z0,i0,Y0),rim(z1,i1,Y0)
+        quad(rim(z0,i0,-.18),rim(z1,i1,-.18),t1,t0,'stone_canal')
+        quad(t0,t1,local(rear,Y0,z1),local(rear,Y0,z0),'stone_pave')
+        bar(t0,t1,.15,.08,'stone_cope')
+    for z,inset in (ends[0],ends[-1]):
+        quad(rim(z,inset,-.18),local(rear,-.18,z),local(rear,Y0,z),rim(z,inset,Y0),'stone_canal')
     for generator, state in zip((R, RX, RC), original_states):
         generator.setstate(state)
     ATL[0], ZONE[0], SET[0], VAR[0], CUR['tone'] = old_atlas, old_zone, old_set, old_variation, old_tone
 
-bend_house(-3.95,-54.8,5.3,1.96,912)
-bend_house(2.82,-58.9,5.6,1.22,270)
+bend_house(-3.85,-54.8,5.3,2.58,912)
+bend_house(2.68,-58.9,5.6,.57,270)
 
 MATS['stone_canal'] = MATS['stone_block']
 # 門前的雜物：酒樽、梯子、水甕、木箱、竹帚、收起的傘、落水管——每戶不一樣，街面才不像同一個模組複製出來的
@@ -231,7 +237,48 @@ def make_pbr():
             hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = sat; L.new(tc.outputs[0], hs.inputs['Color'])
             col = times(times(times(hs.outputs[0], b_val=tint), b_sock=dc.outputs[0]), b_sock=tone.outputs['Color'])
             rgh = N.new('ShaderNodeMath'); rgh.operation = 'MULTIPLY'; rgh.inputs[1].default_value = rmul; rgh.use_clamp = True; L.new(tr.outputs[0], rgh.inputs[0]); rough = rgh.outputs[0]
-            if wet:   # 水線：貼水一截是濕的——顏色深、帶綠、表面光滑；邊緣不齊
+            if name == 'boat_hull':
+                # A water film covers the lower planks. The timber beneath it
+                # retains its scanned grain and responds to the actual lights.
+                geometry = N.new('ShaderNodeNewGeometry')
+                world = N.new('ShaderNodeSeparateXYZ')
+                L.new(geometry.outputs['Position'], world.inputs[0])
+                wash = N.new('ShaderNodeTexNoise')
+                wash.inputs['Scale'].default_value = 3.6
+                wash.inputs['Detail'].default_value = 2.2
+                L.new(geometry.outputs['Position'], wash.inputs['Vector'])
+                wet_height = N.new('ShaderNodeMath')
+                wet_height.operation = 'MULTIPLY_ADD'
+                wet_height.inputs[1].default_value = -0.10
+                L.new(wash.outputs['Fac'], wet_height.inputs[0])
+                L.new(world.outputs['Z'], wet_height.inputs[2])
+                moisture = N.new('ShaderNodeMapRange')
+                moisture.interpolation_type = 'SMOOTHERSTEP'
+                for key, value in [('From Min', 0.0), ('From Max', 0.15), ('To Min', 1.0), ('To Max', 0.0)]:
+                    moisture.inputs[key].default_value = value
+                L.new(wet_height.outputs[0], moisture.inputs['Value'])
+                stain = N.new('ShaderNodeMix')
+                stain.data_type = 'RGBA'
+                stain.blend_type = 'MULTIPLY'
+                stain.inputs[7].default_value = (0.61, 0.58, 0.54, 1)
+                L.new(moisture.outputs['Result'], stain.inputs[0])
+                L.new(col, stain.inputs[6])
+                col = stain.outputs[2]
+
+                # Less water remains on the raised, rougher parts of the wood.
+                pooling = N.new('ShaderNodeMath')
+                pooling.operation = 'MULTIPLY_ADD'
+                pooling.inputs[1].default_value = -0.55
+                pooling.inputs[2].default_value = 0.94
+                L.new(tr.outputs['Color'], pooling.inputs[0])
+                film = N.new('ShaderNodeMath')
+                film.operation = 'MULTIPLY'
+                L.new(moisture.outputs['Result'], film.inputs[0])
+                L.new(pooling.outputs[0], film.inputs[1])
+                L.new(film.outputs[0], bs.inputs['Coat Weight'])
+                bs.inputs['Coat IOR'].default_value = 1.333
+                bs.inputs['Coat Roughness'].default_value = 0.095
+            elif wet:   # 水線：貼水一截是濕的——顏色深、帶綠、表面光滑；邊緣不齊
                 geo = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
                 nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.0; nz.inputs['Detail'].default_value = 4.0; L.new(geo.outputs['Position'], nz.inputs['Vector'])
                 ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = -0.22; L.new(nz.outputs[0], ma.inputs[0]); L.new(sp.outputs['Z'], ma.inputs[2])
@@ -308,6 +355,33 @@ def add_det(name, origin):   # 公尺為單位、順著木紋方向的 UV，每�
     l.data.foreach_set('uv', np.array(uv, dtype=np.float32)[vi].ravel())
     ca = me.color_attributes.new(name='tone', type='FLOAT_COLOR', domain='POINT'); ca.data.foreach_set('color', np.array(tn_, dtype=np.float32).ravel())
 for n in OBN: add_det(n, BOAT_POS if n == 'boat' else PROW_POS if n == 'prow' else (0, 0, 0))
+# A damp gunwale beads light on its rounded top. The cleat dries above the spray;
+# retain its scanned roughness, with a lighter oil coat where the line runs.
+applied_finish = set()
+for slot in OB['prow'].material_slots:
+    if slot.material is None or slot.material.name not in ('boat_cap','boat_rail'):
+        continue
+    applied_finish.add(slot.material.name)
+    rail = slot.material.name == 'boat_cap'
+    original=slot.material
+    material=original.copy();material.name='rider_'+original.name
+    slot.material=material
+    nodes=material.node_tree.nodes;links=material.node_tree.links
+    bs=next(n for n in nodes if n.type=='BSDF_PRINCIPLED')
+    coord=nodes.new('ShaderNodeTexCoord')
+    axes=nodes.new('ShaderNodeVectorMath');axes.operation='MULTIPLY'
+    axes.inputs[1].default_value=(9.,2.8,4.);links.new(coord.outputs['Generated'],axes.inputs[0])
+    texture=nodes.new('ShaderNodeTexNoise');texture.inputs['Scale'].default_value=2.5;texture.inputs['Detail'].default_value=2.8
+    links.new(axes.outputs[0],texture.inputs['Vector'])
+    wet=nodes.new('ShaderNodeMapRange');wet.interpolation_type='SMOOTHERSTEP'
+    wet.inputs['From Min'].default_value=.32;wet.inputs['From Max'].default_value=.66
+    wet.inputs['To Min'].default_value=.16 if rail else .04
+    wet.inputs['To Max'].default_value=.92 if rail else .49
+    links.new(texture.outputs[0],wet.inputs['Value']);links.new(wet.outputs[0],bs.inputs['Coat Weight'])
+    bs.inputs['Coat Roughness'].default_value=.13 if rail else .21
+    bs.inputs['Coat IOR'].default_value=1.335
+assert applied_finish == {'boat_cap','boat_rail'}, applied_finish
+
 
 # ---------------------------------------------------------------- 3. 柳葉：真的葉片卡（LeafSet013），一枝一枝掛下來
 def willow_leaves():
@@ -398,7 +472,15 @@ def canal_walls():   # 護岸：一整面掃描的日式石牆，網格細到 2 
         me.loops.add(quads.size); me.loops.foreach_set('vertex_index', quads.ravel()); me.polygons.add(len(quads))
         me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
         me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool)); me.update(calc_edges=True)
-        lv = quads.ravel(); det = np.stack([(U * (za - zb) + off).ravel(), (y - yb + 0.37).ravel()], -1).astype(np.float32)
+        along = U * (za - zb)
+        u = along + off
+        v = y - yb + 0.37
+        # A single repaired bay uses differently sized masonry from the same stone.
+        # Sample both real relief and photography from the same patch and slight bedding slope.
+        if s_ == -1 and abs(za - 3.0) < 0.02:
+            u = off + along * 1.13
+            v = v * 1.20 + 0.91 + 0.024 * along
+        lv = quads.ravel(); det = np.stack([u.ravel(), v.ravel()], -1).astype(np.float32)
         l0 = me.uv_layers.new(name='UVMap'); l0.data.foreach_set('uv', np.full(len(lv) * 2, 1.0 / EA, dtype=np.float32))
         l1 = me.uv_layers.new(name='det'); l1.data.foreach_set('uv', det[lv].ravel())
         l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())
@@ -540,7 +622,46 @@ layered = FN.new('ShaderNodeMath')
 layered.operation = 'MULTIPLY'
 FL.new(dd.outputs[0], layered.inputs[0])
 FL.new(depth.outputs[0], layered.inputs[1])
-FL.new(layered.outputs[0], vs.inputs['Density']); FL.new(vs.outputs[0], fo.inputs['Volume']); fog.data.materials.append(fm)
+def channel_fog(base_density):
+    # Air mixed through the arch is drier than the sheltered towpaths. The
+    # channel meanders with the bend and merges into the far bank of mist.
+    position = geo.outputs['Position']
+    along = sp.outputs['Y']
+    def fade(socket, near, far, first, last):
+        node = FN.new('ShaderNodeMapRange')
+        node.interpolation_type = 'SMOOTHERSTEP'
+        for name, value in [('From Min', near), ('From Max', far), ('To Min', first), ('To Max', last)]:
+            node.inputs[name].default_value = value
+        FL.new(socket, node.inputs['Value'])
+        return node.outputs['Result']
+    def math_value(operation, *values):
+        node = FN.new('ShaderNodeMath')
+        node.operation = operation
+        for index, value in enumerate(values):
+            if isinstance(value, (int, float)):
+                node.inputs[index].default_value = value
+            else:
+                FL.new(value, node.inputs[index])
+        return node.outputs[0]
+    stretch = math_value('MULTIPLY', fade(along, 9, 19, 0, 1), fade(along, 55, 73, 1, 0))
+    stretch = math_value('MULTIPLY', stretch, fade(sp.outputs['Z'], 1.15, 3.5, 1, 0))
+    coords = FN.new('ShaderNodeVectorMath')
+    coords.operation = 'MULTIPLY'
+    coords.inputs[1].default_value = (.30, .095, .34)
+    FL.new(position, coords.inputs[0])
+    eddies = FN.new('ShaderNodeTexNoise')
+    eddies.inputs['Scale'].default_value = 1
+    eddies.inputs['Detail'].default_value = 1.7
+    FL.new(coords.outputs[0], eddies.inputs['Vector'])
+    offset = math_value('MULTIPLY', math_value('SUBTRACT', eddies.outputs['Fac'], .5), 2.65)
+    turn = math_value('MULTIPLY', math_value('SINE', math_value('MULTIPLY', along, .135)), .67)
+    across = math_value('SUBTRACT', sp.outputs['X'], math_value('ADD', offset, turn))
+    middle = fade(math_value('ABSOLUTE', across), .55, 3.35, 1, 0)
+    mixing = math_value('MULTIPLY', math_value('MULTIPLY', middle, stretch), .52)
+    return math_value('MULTIPLY', base_density, math_value('SUBTRACT', 1, mixing))
+
+FL.new(channel_fog(layered.outputs[0]), vs.inputs['Density'])
+FL.new(vs.outputs[0], fo.inputs['Volume']); fog.data.materials.append(fm)
 
 sc = bpy.context.scene
 w = bpy.data.worlds.new('dawn'); sc.world = w; w.use_nodes = True
@@ -757,6 +878,24 @@ for name in WANT:
     for q_ in PROW_PARTS:
         if PROW: q_.location = (s['pos'][0] + lerp(0.5, 0.2, PORT), -(s['pos'][2] - 0.7), -0.42 - 0.14 * PORT - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
         else: q_.location = (0, -40, -30)
+    if PROW and os.environ.get('PROW_AT'):
+        from mathutils import Matrix
+        sample = STN[os.environ['PROW_AT']]
+        pos = sample['pos']; target = sample['tgt']
+        direction = -math.atan2(target[0]-pos[0], pos[2]-target[2])
+        reference = -math.atan2(s['tgt'][0]-s['pos'][0], s['pos'][2]-s['tgt'][2])
+        turn = Matrix.Rotation(direction-reference, 3, 'Z')
+        eye = co.location.copy()
+        # Move the reference lens and the boat together to register every shadow on the same wood.
+        afloat_eye = Vector((pos[0], -pos[2], eye.z - .015 - PROW_PARTS[0].location.z))
+        for part in PROW_PARTS:
+            part.location = afloat_eye + turn @ (part.location-eye)
+            part.rotation_euler = (turn @ part.rotation_euler.to_matrix()).to_euler()
+        co.location = afloat_eye
+        co.rotation_euler = (turn @ co.rotation_euler.to_matrix()).to_euler()
+        sc.render.use_border=True; sc.render.use_crop_to_border=False
+        sc.render.border_min_y=0.; sc.render.border_max_y=.48
+        sc.render.border_min_x=.10; sc.render.border_max_x=1.
     separate_prow_lights = PROW and os.environ.get('PROW_LIGHTS') == '1'
     so2.hide_render = PROW and not separate_prow_lights
     for g_ in LG: CFO[g_].file_name = '_%s-%s-' % (DEVICE, name)

@@ -871,9 +871,19 @@ def boat():
             piece('boat_deck', 0.17)
             grid([bw((-xa_, ha_, t0_ * H2)), bw((-xb_, hb_, t1_ * H2)), bw((xa_, ha_, t0_ * H2)), bw((xb_, hb_, t1_ * H2))], 1, 1, 'boat_deck', (t1_ - t0_) * H2, xa_ + xb_ + 0.02, planar=True)
             piece_end()
-        te = tb if ta < 0 else ta; b_, w_, k_, h_ = st(te); x = w_ - 0.05; ze = te * H2
-        if ta < 0: quad(bw((-x, k_ + 0.1, ze)), bw((x, k_ + 0.1, ze)), bw((x, h_ - 0.05, ze)), bw((-x, h_ - 0.05, ze)), 'boat_in')
-        else: quad(bw((x, k_ + 0.1, ze)), bw((-x, k_ + 0.1, ze)), bw((-x, h_ - 0.05, ze)), bw((x, h_ - 0.05, ze)), 'boat_in')
+        # Each bulkhead fits between the flared inner planks at both heights.
+        te = tb if ta < 0 else ta
+        bottom, beam, keel, rail = st(te)
+        ze = te * H2
+        chine = bottom + (beam - bottom) * 0.55
+        mid_y = (keel + rail) * 0.5
+        widths = (max(0, bottom - 0.034), max(0, chine - 0.034), max(0, beam - 0.046))
+        heights = (keel + 0.025, mid_y, rail)
+        low, high = keel + 0.1, rail - 0.05
+        foot, head = np.interp((low, high), heights, widths)
+        side = 1 if ta < 0 else -1
+        quad(bw((-side * foot, low, ze)), bw((side * foot, low, ze)),
+             bw((side * head, high, ze)), bw((-side * head, high, ze)), 'boat_in')
     def bbox(c, s_, mat, faces=ALL, **k):
         box(bw(c), s_, mat, faces=faces, ry=BOAT_YAW, **k)
     # 屋形
@@ -1094,7 +1104,14 @@ def prow():
         strip(mid, chn, sd, 'boat_hull', 0.35); strip(shr, mid2, sd, 'boat_hull', 0.35)
         strip(ish, imd, sd, 'boat_in', 0.35, flip=True); strip(imd, ich, sd, 'boat_in', 0.35, flip=True); strip(ich, ict, sd, 'boat_in', 0.4, flip=True)
         cap_o = [(q[0] + sd * 0.022, q[1] + 0.012, q[2]) for q in shr]; cap_i = [(q[0] - sd * 0.02, q[1] + 0.012, q[2]) for q in ish]
-        strip(cap_o, cap_i, sd, 'boat_cap', 0.08, flip=True); strip(cap_o, shr, sd, 'boat_cap', 0.03, dens=0.6)
+        # Round the upper arrises enough to show a narrow change of reflected angle.
+        crown_o=[(q[0]-sd*.009,q[1]+.007,q[2]) for q in cap_o]
+        crown_i=[(q[0]+sd*.007,q[1]+.005,q[2]) for q in cap_i]
+        shoulder=[(q[0],q[1]-.009,q[2]) for q in cap_o]
+        strip(shoulder,crown_o,sd,'boat_cap',.014,flip=True)
+        strip(crown_o,crown_i,sd,'boat_cap',.06,flip=True)
+        strip(crown_i,cap_i,sd,'boat_cap',.012,flip=True)
+        strip(shoulder,shr,sd,'boat_cap',.025,dens=.6)
     b0, w0, k0, h0 = st(-1.0)
     # Worn arrises and a sloping end-grain cut catch different parts of the sky.
     foot = pw((0, k0 - 0.1, -H2 + 0.07))
