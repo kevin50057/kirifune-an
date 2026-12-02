@@ -1423,7 +1423,7 @@ def _prow_r5():
             if i % 2 == 0: seg = q - prev; cyl(prev + seg * 0.02, prev + seg * 0.09, r0 + 0.0016, 'bamboo_pole', n=8, dens=0.6)   # 竹節
         prev = q
     # 提燈
-    rig = os.environ.get('PROW_RIG', 'over')
+    rig = os.environ.get('PROW_RIG', 'port')
     heel = head - axis * .05
     if rig == 'low':    # 長竹竿伸出艏外、壓低：燈貼近水面，倒影落在畫面裡
         offsets = [(0., 0., 0.), (.10, .10, .25), (.22, .17, .55), (.35, .19, .85), (.46, .16, 1.15), (.55, .08, 1.45)]; lamp_y = PROW_POS[1] + .215
@@ -1446,18 +1446,18 @@ def _prow_r5():
     for j in range(5):   # 竹臂綁在立柱上的幾圈細繩
         c0 = heel - axis * (0.012 + 0.011 * j); cyl(c0 - axis * 0.004, c0 + axis * 0.004, 0.056, 'rope', n=10, dens=0.5)
     lc = cane[-1].copy(); lc[1] = lamp_y
-    R_, HH = 0.074, 0.112
+    R_, HH = 0.066, 0.100
     ribbed_lantern(tuple(lc), R_, HH, 11, 1.7, mat='glow_prow', dens=2.0, emis=dict(kind='chochin_washi', seed=0.37, gain=1.0, ribs=11, u0=0.56, plain=True))
     for sgn in (-1, 1):   # 上下兩個黑漆木圈
-        y0_ = lc[1] + sgn * HH; cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), 0.037, 'iron', n=16)
-        cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), 0.031, 'iron', n=16)
-    ring = [(lc[0] + 0.029 * math.cos(a_), lc[1] + HH + 0.004, lc[2] + 0.029 * math.sin(a_)) for a_ in np.linspace(0, math.tau, 13)]
+        y0_ = lc[1] + sgn * HH; cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), R_ * 0.52, 'iron', n=16)
+        cyl((lc[0], y0_ - 0.011, lc[2]), (lc[0], y0_ + 0.013, lc[2]), R_ * 0.44, 'iron', n=16)
+    ring = [(lc[0] + R_ * 0.41 * math.cos(a_), lc[1] + HH + 0.004, lc[2] + R_ * 0.41 * math.sin(a_)) for a_ in np.linspace(0, math.tau, 13)]
     grid([(lc[0], lc[1] + HH + 0.004, lc[2])] * 13 + ring, 12, 1, 'glow_prow', 0.18, 0.03, dens=1.0, emis=dict(kind='chochin_washi', seed=0.37, gain=1.0, flat=0.92))   # 從上口看進去是亮的
     top = np.array((lc[0], lc[1] + HH + 0.075, lc[2]))
     for sgn in (-1, 1):   # 提把：一根細鐵絲彎成的弧
-        prev = np.array((lc[0] + sgn * 0.034, lc[1] + HH + 0.008, lc[2]))
+        prev = np.array((lc[0] + sgn * R_ * 0.48, lc[1] + HH + 0.008, lc[2]))
         for i in range(1, 6):
-            t = i / 5; q = np.array((lc[0] + sgn * 0.034 * math.cos(t * math.pi / 2), lc[1] + HH + 0.008 + 0.067 * math.sin(t * math.pi / 2), lc[2]))
+            t = i / 5; q = np.array((lc[0] + sgn * R_ * 0.48 * math.cos(t * math.pi / 2), lc[1] + HH + 0.008 + 0.067 * math.sin(t * math.pi / 2), lc[2]))
             cyl(prev, q, 0.0017, 'iron', n=4, dens=0.4); prev = q
     cyl(cane[-1], top, .003, 'rope', n=6)
     PROW_LAMP[:] = [float(v) for v in lc]

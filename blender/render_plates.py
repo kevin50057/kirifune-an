@@ -1081,7 +1081,7 @@ for name in WANT:
             lamp_ob = next(o for o in PROW_PARTS if o.lightgroup == 'lan')
             lv_ = [lamp_ob.matrix_world @ v.co for v in lamp_ob.data.vertices]
             lp0_ = Vector((PROW_LAMP[0] - PROW_POS[0], -(PROW_LAMP[2] - PROW_POS[2]), PROW_LAMP[1] - PROW_POS[1]))   # 模型座標裡的燈心（x、往前、往上）
-            lcw = PROW_PARTS[0].matrix_world @ lp0_; lo_ = lcw - Vector((0, 0, .112)); hi_ = lcw + Vector((0, 0, .112))
+            lcw = PROW_PARTS[0].matrix_world @ lp0_; lo_ = lcw - Vector((0, 0, .10)); hi_ = lcw + Vector((0, 0, .10))
             bb_ = (Vector((min(v.x for v in lv_), min(v.y for v in lv_), min(v.z for v in lv_))) + Vector((max(v.x for v in lv_), max(v.y for v in lv_), max(v.z for v in lv_)))) / 2
             print('prow lamp', [round(v, 3) for v in lcw], 'emitter bbox centre', [round(v, 3) for v in bb_])
             pc_, pt_, pb_ = (world_to_camera_view(sc, co, q) for q in (lcw, Vector((lcw.x, lcw.y, hi_.z)), Vector((lcw.x, lcw.y, lo_.z))))
