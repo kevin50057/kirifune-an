@@ -680,9 +680,9 @@ def street():
     # 嵌進護岸的下水石階（雁木）：自近端往遠端走下去，七級
     n = 7; rise = (Y0 - 0.04) / n; tread = (NZ1 - NZ0) / n
     xo, xi = CANAL, NX
-    quad((xi, -0.06, NZ1), (xi, -0.06, NZ0), (xi, Y0, NZ0), (xi, Y0, NZ1), 'stone_wall')        # 凹口內壁（朝運河）
-    quad((xo, -0.06, NZ0), (xi, -0.06, NZ0), (xi, Y0, NZ0), (xo, Y0, NZ0), 'stone_wall')        # 遠端端壁（朝鏡頭）
-    quad((xi, -0.06, NZ1), (xo, -0.06, NZ1), (xo, Y0, NZ1), (xi, Y0, NZ1), 'stone_wall')        # 近端端壁（朝遠處）
+    quad((xi, -0.06, NZ1), (xi, -0.06, NZ0), (xi, Y0, NZ0), (xi, Y0, NZ1), 'stone_wall', mark=dict(kind='quay', toward=((CANAL + NX) / 2, (NZ0 + NZ1) / 2)))        # 凹口內壁（朝運河）
+    quad((xo, -0.06, NZ0), (xi, -0.06, NZ0), (xi, Y0, NZ0), (xo, Y0, NZ0), 'stone_wall', mark=dict(kind='quay', toward=((CANAL + NX) / 2, (NZ0 + NZ1) / 2)))        # 遠端端壁（朝鏡頭）
+    quad((xi, -0.06, NZ1), (xo, -0.06, NZ1), (xo, Y0, NZ1), (xi, Y0, NZ1), 'stone_wall', mark=dict(kind='quay', toward=((CANAL + NX) / 2, (NZ0 + NZ1) / 2)))        # 近端端壁（朝遠處）
     for i in range(n):
         y = Y0 - (i + 1) * rise; zb, za = NZ1 - i * tread, NZ1 - (i + 1) * tread
         quad((xo, y, zb), (xi, y, zb), (xi, y, za), (xo, y, za), 'stone_pave')                   # 踏面
@@ -1441,7 +1441,7 @@ def _prow_r5():
     piece('bamboo_pole', 0.08)
     for i, (a_, b_) in enumerate(zip(cane, cane[1:])):
         cyl(a_, b_, .017 - .0095 * i / nc, 'bamboo_pole', n=9, r1=.017 - .0095 * (i + 1) / nc)
-        if i % 4 == 2: seg = b_ - a_; cyl(a_ + .2 * seg, a_ + .5 * seg, .0185 - .0095 * i / nc, 'bamboo_pole', n=9)   # 竹節
+        if i % 3 == 1: seg = b_ - a_; CUR['tone'] = 0.62; cyl(a_ + .35 * seg, a_ + .5 * seg, .0205 - .0095 * i / nc, 'bamboo_pole', n=9); CUR['tone'] = RC.uniform(0.9, 1.1)   # 竹節：一圈略粗、顏色深
     piece_end()
     for j in range(5):   # 竹臂綁在立柱上的幾圈細繩
         c0 = heel - axis * (0.012 + 0.011 * j); cyl(c0 - axis * 0.004, c0 + axis * 0.004, 0.056, 'rope', n=10, dens=0.5)

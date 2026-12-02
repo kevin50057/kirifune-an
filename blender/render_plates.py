@@ -75,9 +75,10 @@ def bend_house(cx, cz, width, yaw, seed):
 
 bend_house(-3.85,-54.8,5.3,2.58,912)
 bend_house(2.68,-58.9,5.6,.57,270)
-QUAYS = [[q['pts'][i] for i in (0, 1, 3, 2)] for q in P if (q.get('mark') or {}).get('kind') == 'quay']   # 面片的點序是 [下起, 下迄, 上起, 上迄]
+QUAYS = [([q['pts'][i] for i in (0, 1, 3, 2)], q['mark'].get('toward')) for q in P if (q.get('mark') or {}).get('kind') == 'quay']   # 面片的點序是 [下起, 下迄, 上起, 上迄]
 P[:] = [q for q in P if (q.get('mark') or {}).get('kind') != 'quay']
 
+MATS['stone_quartz'] = MATS['stone_lichen'] = MATS['stone_block']
 MATS['stone_canal'] = MATS['stone_block']; MATS['stone_plinth'] = MATS['stone_block']
 # 門前的雜物：酒樽、梯子、水甕、木箱、竹帚、收起的傘、落水管——每戶不一樣，街面才不像同一個模組複製出來的
 def street_props():
@@ -174,8 +175,10 @@ IM_EM = np_image('emission', EM); IM_DC = np_image('decal', DC); del EM, DC
 PBR = {
     'wood_v': ('weathered_planks', 2.0, 0, (1.0, 0.97, 0.94), 1.0, 1.0, 0, 0.9), 'wood_v2': ('old_planks_02', 2.0, 0, (0.95, 0.92, 0.9), 1.0, 1.0, 0, 0.9),
     'door': ('black_painted_planks', 1.8, 0, (1.6, 1.5, 1.4), 1.0, 1.0, 0, 1.0),
-    'stone_canal': (os.environ.get('WALL_UP', 'stone_wall_04'), float(os.environ.get('WALL_SZ', 2.1)), 0, (0.78, 0.78, 0.8), 1.0, 1.0, 1, 0.85),
-    'stone_plinth': (os.environ.get('WALL_LO', 'mossy_stone_wall'), float(os.environ.get('WALL_SZ_LO', 1.5)), 0, (0.8, 0.84, 0.76), 1.0, 1.0, 1, 1.0),
+    'stone_quartz': ('Rock002', 1.1, 0, (.82,.85,.87), 1., .74, 1, .7),
+    'stone_lichen': ('Rock020', .81, 0, (.88,.84,.78), 1., .86, 1, .72),
+    'stone_canal': (os.environ.get('WALL_UP', 'japanese_stone_wall'), float(os.environ.get('WALL_SZ', 1.7)), 0, tuple(float(os.environ.get('WALL_TINT', 0.78)) * k for k in (1.0, 1.0, 1.026)), 1.0, 1.0, 1, 0.85),
+    'stone_plinth': (os.environ.get('WALL_LO', 'mossy_stone_wall'), float(os.environ.get('WALL_SZ_LO', 1.5)), 0, (0.8, 0.84, 0.76), 1.0, 0.6, 1, 1.0),
     'wood_post': ('Planks027B', 0.7, 1, (0.5, 0.46, 0.42), 1.0, 1.0, 1, 0.7), 'wood_h': ('weathered_brown_planks', 1.6, 1, (0.9, 0.86, 0.82), 1.1, 0.8, 0, 0.9),
     'wood_under': ('Planks024A', 1.4, 1, (0.9, 0.86, 0.8), 1.0, 0.8, 0, 1.0), 'signboard': ('Wood016', 0.6, 1, (0.9, 0.84, 0.76), 1.0, 0.6, 0, 0.8),
     'interior': ('PaintedPlaster011', 1.6, 0, (1.0, 0.92, 0.8), 1.0, 0.5, 0, 0.25),
@@ -202,7 +205,7 @@ FLAT = {  # 沒有掃描材質可配的小東西：單色
     'noren_indigo': ((0.02, 0.03, 0.09), 0.9), 'noren_peach': ((0.46, 0.26, 0.2), 0.9), 'noren_mauve': ((0.33, 0.25, 0.3), 0.9), 'noren_cream': ((0.42, 0.38, 0.31), 0.9),
     'felt': ((0.075, 0.02, 0.018), 0.95),
 }
-LITMUL = {'glow_prow': float(os.environ.get('PROW_LIT', 4.6)), 'glow_room': 0.3, 'glow_ember': 0.6}
+LITMUL = {'glow_prow': float(os.environ.get('PROW_LIT', 8.0)), 'glow_room': 0.3, 'glow_ember': 0.6}
 _IMG = {}
 def tex_img(asset, kind, srgb=False):
     key = asset + kind
@@ -242,6 +245,29 @@ def make_pbr():
             hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = sat; L.new(tc.outputs[0], hs.inputs['Color'])
             col = times(times(times(hs.outputs[0], b_val=tint), b_sock=dc.outputs[0]), b_sock=tone.outputs['Color'])
             rgh = N.new('ShaderNodeMath'); rgh.operation = 'MULTIPLY'; rgh.inputs[1].default_value = rmul; rgh.use_clamp = True; L.new(tr.outputs[0], rgh.inputs[0]); rough = rgh.outputs[0]
+            if name == 'stone_canal' and asset == 'stone_wall_04' and float(os.environ.get('JOINTS', 1)) > 0:
+                # Recessed lime pointing survives in some joints of the upper courses.
+                height = N.new('ShaderNodeTexImage')
+                height.image = tex_img(asset, 'Displacement')
+                L.new(mp.outputs[0], height.inputs['Vector'])
+                joints = N.new('ShaderNodeMapRange')
+                joints.interpolation_type = 'SMOOTHERSTEP'
+                for key_, val in [('From Min', .52), ('From Max', .655), ('To Min', .9), ('To Max', 0.)]:
+                    joints.inputs[key_].default_value = val
+                L.new(height.outputs['Color'], joints.inputs['Value'])
+                grain = N.new('ShaderNodeTexNoise')
+                grain.inputs['Scale'].default_value = 51.
+                grain.inputs['Detail'].default_value = 3.
+                L.new(uvd.outputs[0], grain.inputs['Vector'])
+                grit = N.new('ShaderNodeMixRGB')
+                grit.inputs[1].default_value = (.074,.071,.061,1.)
+                grit.inputs[2].default_value = (.24,.216,.164,1.)
+                L.new(grain.outputs['Fac'], grit.inputs[0])
+                face = N.new('ShaderNodeMixRGB')
+                L.new(joints.outputs['Result'], face.inputs[0])
+                L.new(col, face.inputs[1])
+                L.new(grit.outputs['Color'], face.inputs[2])
+                col = face.outputs['Color']
             if name == 'smoked_clay':
                 floor_rough = N.new('ShaderNodeMath'); floor_rough.operation = 'MAXIMUM'
                 L.new(rough, floor_rough.inputs[0]); floor_rough.inputs[1].default_value = .7
@@ -297,7 +323,7 @@ def make_pbr():
                 wm = N.new('ShaderNodeMix'); wm.data_type = 'RGBA'; wm.blend_type = 'MULTIPLY'; wm.inputs[7].default_value = (0.36, 0.38, 0.33, 1) if wet == 1 else (0.47, 0.48, 0.43, 1)
                 inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(mr.outputs[0], inv.inputs[1]); L.new(inv.outputs[0], wm.inputs[0]); L.new(col, wm.inputs[6])
                 am = N.new('ShaderNodeMix'); am.data_type = 'RGBA'; L.new(times(wm.outputs[2], b_val=(0.56, 0.8, 0.36)), am.inputs[6]); L.new(mg.outputs[0], am.inputs[0]); L.new(wm.outputs[2], am.inputs[7]); col = am.outputs[2]   # 青苔：石頭自己的紋理還在，只是染綠
-                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.36)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
+                rw_ = N.new('ShaderNodeMix'); rw_.data_type = 'FLOAT'; rw_.inputs[2].default_value = float(os.environ.get('WETROUGH', 0.52)); L.new(mr.outputs[0], rw_.inputs[0]); L.new(rough, rw_.inputs[3]); rough = rw_.outputs[0]
             if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
                 g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
                 mps = N.new('ShaderNodeMapping'); mps.inputs['Scale'].default_value = (7.0, 7.0, 0.45); L.new(g2.outputs['Position'], mps.inputs[0])
@@ -520,8 +546,8 @@ WIL, LEAF_V, LEAF_F = willow_leaves()
 from mathutils import Matrix, Vector, Euler
 import glob as _glob
 MODELS = os.environ.get('MODEL_DIR') or os.path.join(ROOT, 'blender', 'models', 'cache')   # 先跑 blender/models/fetch.py
-WALL_UP, WALL_LO = os.environ.get('WALL_UP', 'stone_wall_04'), os.environ.get('WALL_LO', 'mossy_stone_wall')
-WALL_SZ, WALL_SZ_LO = float(os.environ.get('WALL_SZ', 2.1)), float(os.environ.get('WALL_SZ_LO', 1.5))
+WALL_UP, WALL_LO = os.environ.get('WALL_UP', 'japanese_stone_wall'), os.environ.get('WALL_LO', 'mossy_stone_wall')
+WALL_SZ, WALL_SZ_LO = float(os.environ.get('WALL_SZ', 1.7)), float(os.environ.get('WALL_SZ_LO', 1.5))
 def relief(asset):   # 掃描的位移圖讀成陣列，自己在網格頂點上取樣（兩種石頭要在同一面牆上接起來）
     im = tex_img(asset, 'Displacement'); w_, h_ = im.size; a_ = np.empty(w_ * h_ * 4, dtype=np.float32); im.pixels.foreach_get(a_); a_ = a_.reshape(h_, w_, 4)[..., 0]
     def at(u, v):
@@ -529,13 +555,112 @@ def relief(asset):   # 掃描的位移圖讀成陣列，自己在網格頂點上
         g = lambda i, j: a_[j % h_, i % w_]
         return (g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy
     return at
+FIT_TONE = float(os.environ.get('FIT_TONE', 1.35))
+FITTED = os.environ.get('QUAY', 'fitted') == 'fitted'   # 上段：逐塊砌的花崗石（預設）／掃描石牆整面位移
+def fitted_quay(name, X, Z, Y, nx, nz):
+    """Fit individual quarried stones above the older, wetter foundation."""
+    x0, z0 = X[0, 0], Z[0, 0]
+    dx, dz = X[0, -1] - x0, Z[0, -1] - z0
+    length = math.hypot(dx, dz)
+    if length < .20:
+        return
+    tx, tz = dx / length, dz / length
+    top = float(np.max(Y)) - .005
+    base = .36
+    if top < base + .10:
+        return
+    rng = random.Random(715 + sum((i+1)*ord(c) for i,c in enumerate(name)))
+    width = .47
+    height = .27
+    across, rows = max(1, round(length/width)), max(1, round((top-base)/height))
+    sites = {}
+    for row in range(rows):
+        for col in range(across):
+            sites[row,col] = (col+.5+(.16 if row%2 else -.16)+rng.uniform(-.23,.23),
+                              row+.5+rng.uniform(-.24,.24))
+    def clip(poly, a, b, offset):
+        result = []
+        for p, q in zip(poly,poly[1:]+poly[:1]):
+            fp, fq = a*p[0]+b*p[1]-offset, a*q[0]+b*q[1]-offset
+            if fp <= 0:
+                result.append(p)
+            if (fp <= 0) != (fq <= 0):
+                t = fp/(fp-fq)
+                result.append((p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])))
+        return result
+    verts, uvs, faces, tones, indices = [], [], [], [], []
+    for (row,col),(sx,sy) in sites.items():
+        poly = [(max(0,col-2),max(0,row-2)),(min(across,col+3),max(0,row-2)),
+                (min(across,col+3),min(rows,row+3)),(max(0,col-2),min(rows,row+3))]
+        for rr in range(max(0,row-2),min(rows,row+3)):
+            for cc in range(max(0,col-2),min(across,col+3)):
+                if (rr,cc) == (row,col):
+                    continue
+                ax,ay = sites[rr,cc]
+                poly = clip(poly,ax-sx,ay-sy,(ax*ax+ay*ay-sx*sx-sy*sy)/2)
+        # All cells share their polygon boundaries. Cutting each corner leaves small
+        # pockets of pointing while most of the joints stay tight.
+        poly = [(x*length/across, base+y*(top-base)/rows) for x,y in poly]
+        if len(poly)<3:
+            continue
+        cx=sum(x for x,y in poly)/len(poly); cy=sum(y for x,y in poly)/len(poly)
+        edge=[]
+        for j,(x,y) in enumerate(poly):
+            for near in (poly[j-1],poly[(j+1)%len(poly)]):
+                ax,ay=near; dist=max(1e-6,math.hypot(ax-x,ay-y))
+                cut=min(.22,rng.uniform(.006,.027)/dist)
+                edge.append((x+(ax-x)*cut,y+(ay-y)*cut))
+        spread=rng.uniform(.025,.070); tilt_x,tilt_y=rng.uniform(-.08,.08),rng.uniform(-.055,.055)
+        tone=rng.uniform(.80,1.20)*FIT_TONE; warmth=rng.uniform(.94,1.05)
+        angle=rng.uniform(-1.2,1.2); uoff=rng.uniform(0,8); voff=rng.uniform(0,8)
+        def vertex(x,y,relief):
+            undulate=.023*math.sin((z0+tz*x)*.8+nx)*max(0,1-(y-base)/.25)
+            Y_=y+undulate
+            verts.append((x0+tx*x+nx*relief,-(z0+tz*x+nz*relief),Y_))
+            uvs.append((uoff+x*math.cos(angle)-y*math.sin(angle),voff+x*math.sin(angle)+y*math.cos(angle)))
+            tones.append((tone*warmth,tone,tone/warmth,1))
+            return len(verts)-1
+        rings=[]
+        for shrink,off in [(0.,-.026),(.007,spread-.015),(.022,spread)]:
+            vs=[]
+            for x,y in edge:
+                dist=max(.045,math.hypot(x-cx,y-cy))
+                f=min(.48,shrink/dist)
+                vs.append(vertex(x+(cx-x)*f,y+(cy-y)*f,off+tilt_x*(x-cx)+tilt_y*(y-cy)+rng.uniform(-.006,.006)))
+            rings.append(vs)
+        center=vertex(cx,cy,spread+rng.uniform(.006,.018))
+        mat=rng.choices((0,1,2),weights=(.58,.25,.17))[0]
+        for j in range(len(edge)):
+            k=(j+1)%len(edge)
+            for a,b in zip(rings,rings[1:]):
+                faces.append((a[j],a[k],b[k],b[j]));indices.append(mat)
+            faces.append((rings[-1][j],rings[-1][k],center));indices.append(mat)
+    if not faces:
+        return
+    if nx*tz-nz*tx > 0:
+        faces=[q[::-1] for q in faces]
+    mesh=bpy.data.meshes.new(name+'_stones');mesh.from_pydata(verts,[],faces);mesh.update()
+    for mname in ('stone_block','stone_quartz','stone_lichen'):
+        mesh.materials.append(mats[mname])
+    mesh.polygons.foreach_set('material_index',np.asarray(indices,dtype=np.int32))
+    lv=np.empty(len(mesh.loops),dtype=np.int32);mesh.loops.foreach_get('vertex_index',lv)
+    blank=mesh.uv_layers.new(name='UVMap');blank.data.foreach_set('uv',np.full(len(lv)*2,1./EA,dtype=np.float32))
+    uv=mesh.uv_layers.new(name='det');uv.data.foreach_set('uv',np.asarray(uvs,dtype=np.float32)[lv].ravel())
+    bc=mesh.color_attributes.new(name='tone',type='FLOAT_COLOR',domain='POINT')
+    bc.data.foreach_set('color',np.asarray(tones,dtype=np.float32).ravel())
+    ob=bpy.data.objects.new(mesh.name,mesh);bpy.context.collection.objects.link(ob)
 def relief_sheet(name, X, Z, Y, nx, nz, u, v, flip):
     """一面掃描石牆：X、Z、Y 是還沒推出去的網格（three.js 座標），(nx, nz) 是朝水面的法線，u、v 是公尺。
     貼水往上約四十公分是一圈略微凸出的根石（長青苔的小塊石、縫很深），上面是亂積的花崗石；頂點照各自的位移圖真的推出去。"""
-    du, dl = float(os.environ.get('WALLD', 0.085)), float(os.environ.get('WALLD_LO', 0.07))
+    du, dl = float(os.environ.get('WALLD', 0.085)), float(os.environ.get('WALLD_LO', 0.05))
     line = 0.39 + 0.03 * np.sin(Z * 0.83 + 1.7 * nx) + 0.018 * np.sin(Z * 2.9 + X * 1.3 + 0.6)   # 根石頂的高度沿著水路略有起伏
+    UPR = RELIEF_UP(u / WALL_SZ, v / WALL_SZ)
+    if WALL_UP == 'stone_wall_04' and float(os.environ.get('JOINTS', 1)) > 0: UPR = np.maximum(UPR, .53 + .035 * np.sin(.85 * Z + .6 * nx) * np.cos(2.3 * Y))
     m = np.clip((Y - line + 0.03) / 0.06, 0, 1); m = m * m * (3 - 2 * m)   # 0 根石 → 1 上段
-    d = (dl * (RELIEF_LO(u / WALL_SZ_LO, v / WALL_SZ_LO) - 0.5) + 0.04) * (1 - m) + du * (RELIEF_UP(u / WALL_SZ, v / WALL_SZ) - 0.5) * m
+    d = (dl * (RELIEF_LO(u / WALL_SZ_LO, v / WALL_SZ_LO) - 0.5) + float(os.environ.get('PLINTH_OUT', 0.03))) * (1 - m) + du * (UPR - 0.5 + 0.16 * np.sin(1.9 * u + 2.3 * np.sin(1.3 * v + .4 * nx)) * np.sin(2.6 * v + 1.1 * np.sin(.7 * u))) * m
+    if FITTED:
+        fitted_quay(name, X, Z, Y, nx, nz)
+        d = d * (1 - m) - .012 * m
     co = np.stack([X + nx * d, -(Z + nz * d), Y], -1).reshape(-1, 3).astype(np.float32)
     nv, nu = X.shape[0] - 1, X.shape[1] - 1
     idx = (np.arange(nv)[:, None] * (nu + 1) + np.arange(nu)[None, :]).ravel()
@@ -545,7 +670,7 @@ def relief_sheet(name, X, Z, Y, nx, nz, u, v, flip):
     me.loops.add(quads.size); me.loops.foreach_set('vertex_index', quads.ravel()); me.polygons.add(len(quads))
     me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
     me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool))
-    me.materials.append(mats['stone_canal']); me.materials.append(mats['stone_plinth'])
+    me.materials.append(mats['stone_joint' if FITTED else 'stone_canal']); me.materials.append(mats['stone_plinth'])
     me.polygons.foreach_set('material_index', (m.ravel()[quads].mean(1) < 0.5).astype(np.int32)); me.update(calc_edges=True)
     lv = quads.ravel(); det = np.stack([u.ravel(), v.ravel()], -1).astype(np.float32)
     l0 = me.uv_layers.new(name='UVMap'); l0.data.foreach_set('uv', np.full(len(lv) * 2, 1.0 / EA, dtype=np.float32))
@@ -566,12 +691,13 @@ def canal_walls():
             u = off + along * 1.13; v = v * 1.20 + 0.91 + 0.024 * along
         relief_sheet('cwall%d' % k, np.full_like(z, s_ * (CANAL - 0.012)), z, y, -float(s_), 0.0, u, v, s_ > 0)
         b = len(LEAF_V); xw = s_ * (CANAL - 0.012); LEAF_V.extend([(xw, yb, za), (xw, yb, zb), (xw, yt, zb), (xw, yt, za)]); LEAF_F.append((b, b + 1, b + 2, b + 3))
-    for k, (A, B, C, D) in enumerate(QUAYS):   # 彎道那兩戶腳下的護岸：斜的、不順著水路，一樣用掃描石牆推出凹凸
+    for k, ((A, B, C, D), toward) in enumerate(QUAYS):   # 彎道那兩戶腳下的護岸：斜的、不順著水路，一樣用掃描石牆推出凹凸
         A, B, C, D = (np.array(q, dtype=float) for q in (A, B, C, D)); L = float(np.linalg.norm(B - A)); H = float(D[1] - A[1])
-        nu = max(2, int(L / 0.05)); nv = max(2, int(H / 0.05)); U, Vv = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
+        rs_ = 0.02 if A[2] > -18 else 0.05; nu = max(2, int(L / rs_)); nv = max(2, int(H / rs_)); U, Vv = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
         Pt = (A[None, None] * (1 - U[..., None]) + B[None, None] * U[..., None]) * (1 - Vv[..., None]) + (D[None, None] * (1 - U[..., None]) + C[None, None] * U[..., None]) * Vv[..., None]
-        n = np.cross(B - A, D - A); n[1] = 0; n /= np.linalg.norm(n)
-        if n[2] < 0: n = -n            # 朝橋這一側
+        n = np.cross(B - A, D - A); n[1] = 0; n /= np.linalg.norm(n); mid = (A + B) / 2
+        aim = np.array((toward[0] - mid[0], 0, toward[1] - mid[2])) if toward else np.array((0, 0, 1.0))   # 朝水的那一側（彎道的護岸朝橋）
+        if n @ aim < 0: n = -n
         relief_sheet('quay%d' % k, Pt[..., 0], Pt[..., 2], Pt[..., 1], float(n[0]), float(n[2]), U * L + 3.1 * k, Pt[..., 1] + 0.82, False)
     print('canal walls', len(SPANS), 'bend quays', len(QUAYS))
 def bridge_faces():   # 橋的兩個立面：和護岸同一種石頭、同樣照位移圖推出凹凸，拱洞挖掉

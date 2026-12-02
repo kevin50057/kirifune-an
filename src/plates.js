@@ -310,7 +310,11 @@ void main(){
                      + 1.4 * sin(1.7 * pw.x + 0.38 * pw.z + 0.21 * uTime)
                      + 0.7 * sin(2.2 * pw.z - 0.8 * pw.x - 0.32 * uTime);
     float resolved = 1.0 - smoothstep(0.35, 2.4, 13.0 * foot);
-    float crestSlope = cos(crestPhase) + 0.27 * cos(1.71 * crestPhase + pw.x);
+    // 長波不是一整面等距的平行線：相位被慢慢的亂流推歪、一組一組地出現，另有一列斜向的短波交錯
+    float gust = fbm(pw.xz * vec2(0.42, 0.17) + vec2(uTime * 0.017, -uTime * 0.021) + 9.1);
+    crestPhase += 5.5 * (fbm(pw.xz * vec2(0.9, 0.33) + 4.4) - 0.5);
+    float crestSlope = (cos(crestPhase) + 0.27 * cos(1.71 * crestPhase + pw.x)) * smoothstep(0.34, 0.66, gust)
+                     + 0.55 * cos(8.3 * pw.z - 4.6 * pw.x - 1.7 * uTime + 3.0 * gust) * smoothstep(0.7, 0.4, gust);
     // A visible wavelength can still fold the reflection over itself at grazing angles.
     // Limit its projected slope, as for the ambient waves above.
     float crestAmplitude = 0.0018 / (1.0 + foldK * 13.0 * 0.0018 / 0.35);
