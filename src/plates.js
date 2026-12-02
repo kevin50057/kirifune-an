@@ -223,7 +223,7 @@ uniform vec4 uDomain; uniform vec2 uSimTexel; uniform vec2 uPlateTan; uniform ve
 uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo, uRelit, uLamp, uView, uWire, uRain, uSplit; uniform vec2 uRes, uGrid; uniform vec3 uAmb;
 uniform vec3 uPO, uPR, uPU, uPF;
 uniform float uMipOffset; uniform bool uFillOnly, uIsolated;
-uniform sampler2D tHull; uniform float uDetailedPlate;
+uniform sampler2D tHull; uniform float uDetailedPlate; uniform vec3 uWx;   // 水面三項的強度：細碎波、貼岸接觸、暗水層次
 uniform vec4 uPortLamps[3];
 uniform vec2 uBoatCenter, uPortSide; uniform bool uHasPortLamps;
 varying vec2 vUv; varying vec3 vWorld;
@@ -314,6 +314,12 @@ void main(){
     // Limit its projected slope, as for the ambient waves above.
     float crestAmplitude = 0.0018 / (1.0 + foldK * 13.0 * 0.0018 / 0.35);
     slope += vec2(0.16, 0.99) * crestSlope * crestAmplitude * resolved * mix(0.15, 1.0, ruf);
+    {   // 細碎的小波：十公分上下、順著水路慢慢走。倒影的邊因此是碎的，不是一整塊平滑的亮面；小於一個像素就收掉
+      float mk = (1.0 - smoothstep(0.2, 0.9, foot * 40.0)) * uWx.x;
+      vec2 mp = pw.xz * vec2(31.0, 19.0) + vec2(uTime * 0.45, -uTime * 0.8);
+      vec2 mic = vec2(vn(mp) - 0.5, vn(mp.yx + 7.3) - 0.5) + 0.55 * vec2(vn(mp * 2.3 + 3.1) - 0.5, vn(mp.yx * 2.3 + 11.7) - 0.5);
+      slope += mic * 0.0034 * mk * mix(0.55, 1.25, ruf) / (1.0 + foldK * 0.012);
+    }
     if (uSimOn > 0.5) {
       vec2 su = (pw.xz - uDomain.xy) / uDomain.zw;
       if (su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) {
@@ -360,7 +366,7 @@ void main(){
     // 樁、燈這些直的東西因此還是清楚的，橫的邊（橋面、屋脊、天光的輪廓）則化成一段柔和的過渡——
     // 不再是一條筆直的線，也蓋掉離線算圖在水波邊緣留下的一格一格。靠近岸邊、船身時抹的長度收到零，不會把岸上的顏色帶進水裡
     float dz = h21(gl_FragCoord.xy + 19.0) - 0.5;
-    float L = (0.0016 + 0.0055 * clamp(soft, 0.0, 1.0) + 0.002 * exp(-wd * 0.12)) * ins * mix(0.45, 1.6, ruf);
+    float L = (0.0016 + 0.0055 * clamp(soft, 0.0, 1.0) + 0.002 * exp(-wd * 0.12)) * ins * mix(0.45, 1.6, ruf) * (1.0 + 0.6 * uWx.x);
     L *= mix(1.0, 0.20, uDetailedPlate); // Keep the resolved Cycles ripples in the high-sample plates.
     vec3 acc = c; float ws = 1.0;
     for (int k = 1; k <= 4; k++) {
@@ -406,7 +412,20 @@ void main(){
     float d1n = vn(vec2(wp.x * 7.0 + uTime * 0.12, wp.y * 9.0 - uTime * 0.35)), d2n = vn(vec2(wp.x * 15.0 - uTime * 0.2, wp.y * 19.0 + uTime * 0.5) + 5.3);
     float dash = smoothstep(0.5, 0.9, d1n * 0.6 + d2n * 0.4) * exp(-wd * 0.22) * ins;
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
-    c += vec3(0.5, 0.54, 0.68) * uAmb * dash * 0.06 * (1.0 - smoothstep(0.05, 0.4, lum));
+    c += vec3(0.5, 0.54, 0.68) * uAmb * dash * 0.06 * (1.0 + 1.1 * uWx.z) * (1.0 - smoothstep(0.05, 0.4, lum));
+    {   // 暗水的層次：大片的水面有的地方比較「開」、接到一點天光；貼近鏡頭往下看是深色帶綠的水，不是純黑
+      float dark = 1.0 - smoothstep(0.03, 0.22, lum);
+      float sheen = smoothstep(0.42, 0.78, fbm(wp * vec2(0.8, 0.3) + uTime * vec2(0.012, -0.022) + 11.0));
+      c += vec3(0.34, 0.39, 0.55) * uAmb * 0.036 * sheen * dark * ins * uWx.z;
+      c += vec3(0.007, 0.013, 0.012) * uAmb * exp(-wd * 0.3) * dark * uWx.z;
+    }
+    {   // 貼著石岸、船身、木樁的那一圈水：倒映的是牆腳最濕最暗的一截，再加一道隨水拍上來又退下去的細亮線
+      float e = texture2D(tEdge, pUv).r, band = 1.0 - smoothstep(0.5, 0.7, e), nearK = exp(-wd * 0.11);   // 遠處不畫：十幾公尺外只剩一條描邊似的線
+      c *= 1.0 - 0.17 * band * nearK * uWx.y;
+      float lap = 0.6 + 0.035 * sin(wp.y * 5.0 + wp.x * 3.0 + uTime * 1.1) + 0.02 * sin(wp.y * 13.0 - uTime * 1.9);
+      float line = smoothstep(lap - 0.035, lap, e) * (1.0 - smoothstep(lap, lap + 0.035, e));
+      c += vec3(0.45, 0.5, 0.62) * uAmb * 0.04 * line * (0.4 + 0.6 * vn(wp * vec2(9.0, 6.0) + uTime * 0.4)) * uWx.y * exp(-wd * 0.22) * (1.0 - smoothstep(0.25, 0.7, foot * 26.0));
+    }
     c *= 1.0 + 0.06 * (d1n - 0.5) * exp(-wd * 0.22) * ins;          // 亮的倒影上也有同一組細波的明暗
     // 起皺的那幾片：一道道橫向的細紋，亮的倒影被切暗、暗的水面被天光點亮。細到小於一個像素就收掉（不然遠處會閃）
     float fineK = (1.0 - smoothstep(0.25, 0.7, foot * 26.0)) * ruf;
@@ -743,7 +762,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     uPortLamps: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uBoatCenter: { value: new THREE.Vector2() }, uPortSide: { value: new THREE.Vector2() }, uHasPortLamps: { value: false },
     tSim: { value: null }, uDomain: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, DOMAIN.w, DOMAIN.l) }, uSimTexel: { value: new THREE.Vector2(1 / SIM_W, 1 / SIM_H) },
-    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
+    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
     uRight: { value: new THREE.Vector3(1, 0, 0) }, uFwd: { value: new THREE.Vector3(0, 0, -1) },
   };
   const rainMat = new THREE.ShaderMaterial({ vertexShader: FS_TRI, fragmentShader: RAIN_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uRain: { value: 0 }, uAspect: shared.uAspect, uRes: shared.uRes, uAmb: shared.uAmb } });
