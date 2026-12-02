@@ -3,6 +3,6 @@ import sys, zipfile
 from pathlib import Path
 src = Path(sys.argv[1]); out = src.with_suffix('.zip'); n = 0
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED) as z:
-    for f in sorted(src.iterdir()):
-        if f.suffix in ('.jpg', '.png', '.json', '.webp'): z.write(f, f.name); n += 1
+    for f in sorted(src.rglob('*')):   # 子資料夾（各站的船頭光層）也一起包，保留相對路徑
+        if f.is_file() and f.suffix in ('.jpg', '.png', '.json', '.webp'): z.write(f, f.relative_to(src).as_posix()); n += 1
 print('packed', n, 'files', out.stat().st_size >> 20, 'MB', out)

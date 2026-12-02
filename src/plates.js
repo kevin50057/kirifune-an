@@ -541,54 +541,93 @@ void main(){
 
 // 天燈：一盞一盞從兩岸和橋後升起來，慢慢往上、順風飄。和螢火蟲一樣是真的立體的點：
 // 飛到屋頂後面會被擋住，水面下另有一份鏡像——那就是牠們在水裡的倒影
-const SKYL_VERT = /* glsl */`
-attribute vec4 aSeed; attribute float aMir;
-uniform float uTime, uScale, uCamY;
-varying float vMir, vFade, vSize, vSeed, vFlick, vFog;
-void main(){
-  float period = mix(70.0, 120.0, aSeed.w), ph = fract(uTime / period + aSeed.z);
-  float h = ph * period * mix(0.42, 0.7, fract(aSeed.w * 7.1));            // 升了多高（公尺）
-  bool nearG = aSeed.w < 0.3;      // 三成從近處的水面上放（兩岸伸手放的），其餘在橋後很遠、已經升過屋頂
-  vec3 p = nearG ? vec3(mix(-2.1, 2.1, aSeed.x), 1.3 + h, mix(-19.0, -4.0, aSeed.y)) : vec3(mix(-30.0, 30.0, aSeed.x), 14.0 + h, mix(-170.0, -62.0, aSeed.y));
-  p.x += h * mix(0.05, 0.22, fract(aSeed.z * 5.3)) + sin(uTime * 0.21 + aSeed.z * 40.0) * 0.35 * smoothstep(0.0, 8.0, h);
-  p.z += h * 0.1 + cos(uTime * 0.17 + aSeed.x * 30.0) * 0.3;
+const LANTERN_MOTION = /* glsl */`
+attribute vec4 aSeed;
+attribute float aMir;
+uniform float uTime, uScale;
+varying float vFade, vFlick, vFog, vSeed, vMir;
+vec3 lanternCenter() {
+  float period = mix(70.0, 120.0, aSeed.w);
+  float phase = fract(uTime / period + aSeed.z);
+  float rise = phase * period * mix(0.38, 0.59, fract(aSeed.w * 7.1));
+  bool nearby = aSeed.w < 0.16;
+  vec3 origin = nearby ? vec3(mix(-4.5, 4.8, aSeed.x), 4.5, mix(-44.0, -20.0, aSeed.y))
+                       : vec3(mix(-26.0, 28.0, aSeed.x), 8.0, mix(-135.0, -47.0, aSeed.y));
+  vec3 drift = vec3(0.08 * rise + sin(uTime * 0.12 + aSeed.z * 30.0) * .32, rise, .045 * rise);
+  vec3 p = origin + drift;
   p.y *= aMir;
-  vec4 mv = viewMatrix * vec4(p, 1.0);
+  float distanceToCamera = length(cameraPosition - p);
+  vFog = 1.0 - exp(-distanceToCamera * .010);
+  vFade = smoothstep(0.0, .065, phase) * (1.0 - smoothstep(.80, 1., phase))
+        * mix(.63, 1., aSeed.y) * exp(-distanceToCamera * .011);
+  vSeed = aSeed.z; vMir = aMir;
+  vFlick = 0.97 + .03 * sin(uTime * 4.3 + aSeed.x * 21.) * sin(uTime * 1.9 + aSeed.y * 13.);
+  return p;
+}
+`;
+const SKYL_VERT = LANTERN_MOTION + /* glsl */`
+void main(){
+  vec3 p = lanternCenter();
+  vec4 mv = viewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * mv;
-  float dist = max(-mv.z, 1.0);
-  vMir = aMir > 0.0 ? 0.0 : 1.0; vSeed = aSeed.z;
-  vFade = smoothstep(0.0, 0.035, ph) * (1.0 - smoothstep(0.82, 1.0, ph)) * exp(-dist * 0.011) * (aMir > 0.0 ? 1.0 : 0.3);
-  vFog = 1.0 - exp(-dist * 0.02);
-  vFade *= mix(0.6, 1.0, fract(aSeed.y * 31.3));
-  vFlick = 0.86 + 0.14 * sin(uTime * (5.0 + 4.0 * aSeed.w) + aSeed.x * 50.0) * sin(uTime * 1.7 + aSeed.y * 20.0);
-  float sz = uScale * mix(1.35, 2.0, fract(aSeed.x * 23.7)) / dist;      // 點的邊長約 1.7 公尺：燈身 0.7 公尺，其餘留給光暈
-  vSize = sz;
-  gl_PointSize = clamp(sz, 3.0, 220.0) * (1.0 + 0.6 * vMir);
+  gl_PointSize = clamp(uScale * mix(1.9, 2.9, aSeed.x) * (aMir < 0. ? 1.5 : 1.) / max(-mv.z, 1.), 2., 90.);
 }`;
 const SKYL_FRAG = /* glsl */`
 precision highp float;
-uniform float uAlpha, uTime; varying float vMir, vFade, vSize, vSeed, vFlick, vFog;
+uniform float uAlpha, uTime;
+varying float vFade, vFlick, vFog, vSeed, vMir;
 void main(){
-  vec2 pc = (gl_PointCoord - 0.5) * 2.0; pc.y = -pc.y;
-  { float tl = (fract(vSeed * 7.31) - 0.5) * 0.5 + 0.06 * sin(uTime * 0.6 + vSeed * 20.0), ct = cos(tl), sn = sin(tl); pc = vec2(ct * pc.x - sn * pc.y, sn * pc.x + ct * pc.y); }   // 每一盞歪的角度不同，還會慢慢晃
-  if (vMir > 0.5) { pc.y = -pc.y; pc.x += sin(pc.y * 9.0 + uTime * 1.3 + vSeed * 30.0) * 0.07; pc.x *= 1.5; }   // 倒影：上下顛倒、被水波扯得歪歪的
-  float d = length(pc);
-  vec3 col = vec3(1.0, 0.56, 0.2) * exp(-d * d * mix(5.5, 2.4, vFog)) * mix(0.3, 0.5, vFog);   // 越遠霧越厚：燈身糊掉、周圍的光暈變大        // 紙燈周圍的一圈霧光
-  if (vSize > 7.0 && vMir < 0.5) {
-    // 燈身：上寬下窄的紙筒，頂是圓的，底下開口，火在開口那裡
-    vec2 q = pc / 0.42; q.x /= mix(0.82, 1.12, fract(vSeed * 3.77)); float y = q.y;   // 有的瘦長、有的矮胖
-    float w = mix(0.46, 0.8, smoothstep(-1.0, 0.35, y)) * sqrt(max(0.0, 1.0 - pow(max(y - 0.35, 0.0) / 0.65, 2.0)));
-    float aa = 2.4 / vSize, body = (1.0 - smoothstep(w - aa, w + aa, abs(q.x))) * smoothstep(-1.0 - aa, -1.0 + aa, y) * (1.0 - smoothstep(1.0 - aa, 1.0 + aa, y));
-    float flame = exp(-(q.x * q.x * 5.0 + (y + 0.85) * (y + 0.85) * 2.2));       // 底下的火把紙照得最亮
-    float round = sqrt(max(0.0, 1.0 - pow(q.x / max(w, 0.01), 2.0)));              // 圓筒：中間亮、兩側暗下去
-    float rib = 1.0 - 0.07 * smoothstep(0.75, 1.0, abs(fract(q.x / max(w, 0.01) * 1.5 + 0.5) * 2.0 - 1.0));   // 竹篾糊紙的接縫
-    vec3 paper = mix(vec3(0.82, 0.24, 0.05), vec3(1.0, 0.62, 0.2), clamp(0.25 + 0.75 * flame + 0.25 * (0.5 - y * 0.5), 0.0, 1.0));
-    paper = paper * (0.5 + 0.5 * round) * rib + vec3(1.0, 0.9, 0.62) * flame * 0.75;
-    col += paper * body * 0.9 * (1.0 - 0.6 * vFog);
-  } else {
-    col += vec3(1.0, 0.62, 0.24) * exp(-d * d * (vMir > 0.5 ? 14.0 : 30.0)) * (vMir > 0.5 ? 0.5 : 1.1);
-  }
-  gl_FragColor = vec4(col * vFade * vFlick * uAlpha * (1.0 - smoothstep(0.85, 1.0, d)), 1.0);
+  vec2 q = gl_PointCoord * 2. - 1.;
+  if (vMir < 0.) {q.x = q.x * 2.8 + .13 * sin(q.y * 17. + vSeed * 18.); q.y *= .89;}
+  float r2 = dot(q,q);
+  float halo = exp(-r2 * 5.) * .12 + exp(-r2 * 28.) * .30;
+  float ripple = .42 + .58 * pow(.5 + .5 * sin(q.y * 24. + sin(q.y*11. + vSeed*7.)*1.9 + uTime*.85),2.);
+  float strength = vFade * vFlick * uAlpha * (vMir > 0. ? 1. : .73 * ripple);
+  gl_FragColor = vec4(mix(vec3(.95,.50,.19), vec3(.68,.57,.42),vFog * .6) * halo * strength * (1. - smoothstep(.72,1.,r2)),1.);
+}`;
+const PAPER_VERT = LANTERN_MOTION + /* glsl */`
+attribute float aPanel;
+varying vec3 vLocal;
+varying float vPanel, vSide, vFold;
+void main(){
+  vec3 center = lanternCenter();
+  float theta = uv.x * 6.2831853;
+  float yaw = aSeed.y * 6.2831853 + .08 * sin(.27 * uTime + aSeed.x * 9.);
+  float tilt = .13 * sin(uTime * .33 + aSeed.x * 11.) + .09 * (aSeed.x - .5);
+  vec3 q = position;
+  q.y *= mix(.79, 1.02, aSeed.x);
+  q.xz *= mix(.94,1.20,aSeed.y);
+  float phase = theta + aSeed.z * 5.;
+  q.xz *= 1. + .035 * sin(3. * phase + 2. * q.y) + .027 * cos(4. * phase - q.y);
+  vLocal = position; vPanel = aPanel;
+  vSide = cos(theta + yaw + .45);
+  vFold = uv.x * 8. + aSeed.x;
+  q.xz = mat2(cos(yaw), sin(yaw), -sin(yaw), cos(yaw)) * q.xz;
+  q.xy = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * q.xy;
+  q.y *= aMir;
+  if (aMir < 0.) q.x += .025 * sin(q.y * 75. + uTime * 2. + aSeed.y * 18.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(center + q, 1.);
+}`;
+const PAPER_FRAG = /* glsl */`
+precision highp float;
+uniform float uAlpha;
+varying vec3 vLocal;
+varying float vPanel, vSide, vFold, vFade, vFlick, vFog, vSeed, vMir;
+void main(){
+  if (vMir < 0.) discard;
+  float h = clamp((vLocal.y + .32) / .71, 0., 1.);
+  float hot = 1. / (1. + 8. * h * h);
+  float seam = 1. - smoothstep(.016, .085, abs(fract(vFold) - .5));
+  float fib = .025 * sin(vLocal.x*53. + vLocal.y*27. + vSeed * 11.)
+            + .013 * sin(vLocal.z*67. - vLocal.y*42.);
+  vec3 paper = mix(vec3(.94,.44,.18),vec3(1.28,.95,.57), hot);
+  paper *= (.89+.13*vSide + fib) * (1.-.10*seam) * mix(.91,1.12,vSeed);
+  vec3 color = vPanel > 1.5 ? vec3(1.,.85,.43) * vFlick :
+               vPanel > .5 ? vec3(.38,.19,.075) : paper;
+  color = mix(color, vec3(.43,.40,.39), vFog * .53);
+  float edge = mix(.62, 1., smoothstep(.06,.62,abs(vSide)));
+  float alpha = clamp(edge * 1.16 * vFade * uAlpha,0.,1.);
+  gl_FragColor = vec4(color,alpha);
 }`;
 
 // 雨：空中的雨絲是畫面上的三層細線（近的長而亮、遠的短而密）；真正的重點在水面——每一滴都丟進漣漪模擬，倒影被打碎
@@ -777,13 +816,54 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   const flyMat = new THREE.ShaderMaterial({ vertexShader: FLY_VERT, fragmentShader: FLY_FRAG, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uAlpha: { value: 0 } } });
   const flies = new THREE.Points(flyGeo, flyMat); flies.frustumCulled = false;
   const flyScene = new THREE.Scene(); flyScene.add(flies);
-  const SKYL_N = 84, skylGeo = new THREE.BufferGeometry();
+  const SKYL_N = 64, skylGeo = new THREE.BufferGeometry();
   { const sd = new Float32Array(SKYL_N * 8), mr = new Float32Array(SKYL_N * 2), fr = mulberry(1203);
     for (let i = 0; i < SKYL_N; i++) { const v = [fr(), fr(), fr(), fr()]; for (let k = 0; k < 2; k++) { sd.set(v, (i * 2 + k) * 4); mr[i * 2 + k] = k ? -1 : 1; } }
     skylGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SKYL_N * 6), 3)); skylGeo.setAttribute('aSeed', new THREE.BufferAttribute(sd, 4)); skylGeo.setAttribute('aMir', new THREE.BufferAttribute(mr, 1)); }
   const skylMat = new THREE.ShaderMaterial({ vertexShader: SKYL_VERT, fragmentShader: SKYL_FRAG, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uAlpha: { value: 0 }, uCamY: { value: 1 } } });
   const skyl = new THREE.Points(skylGeo, skylMat); skyl.frustumCulled = false;
   const skylScene = new THREE.Scene(); skylScene.add(skyl);
+  {
+    const paperGeo = new THREE.InstancedBufferGeometry();
+    // Rings describe the open mouth, folded paper shell, closed top and small fuel cell.
+    const verts = [], tex = [], surface = [], indices = [];
+    function shellRing(y0, r0, y1, r1, part) {
+      const first = verts.length / 3, sides = 14;
+      for (let i = 0; i <= sides; i++) {
+        const phi = i / sides * Math.PI * 2, c = Math.cos(phi), z = Math.sin(phi);
+        for (const [y, r] of [[y0,r0],[y1,r1]]) {
+          verts.push(c*r, y, z*r); tex.push(i/sides, y + .32); surface.push(part);
+        }
+        if (i < sides) {
+          const j = first + 2*i;
+          indices.push(j, j+1, j+3, j, j+3, j+2);
+        }
+      }
+    }
+    shellRing(-.325,.125,-.31,.137,1);
+    shellRing(-.31,.137,-.19,.197,0);
+    shellRing(-.19,.197,.17,.224,0);
+    shellRing(.17,.224,.325,.184,0);
+    shellRing(.325,.184,.39,.09,0);
+    shellRing(.39,.09,.398,0,0);
+    shellRing(-.33,.024,-.25,.036,2);
+    shellRing(-.25,.036,-.18,0,2);
+    paperGeo.setIndex(indices);
+    paperGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+    paperGeo.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
+    paperGeo.setAttribute('aPanel',new THREE.Float32BufferAttribute(surface,1));
+    paperGeo.setAttribute('aSeed',new THREE.InstancedBufferAttribute(skylGeo.getAttribute('aSeed').array,4));
+    paperGeo.setAttribute('aMir',new THREE.InstancedBufferAttribute(skylGeo.getAttribute('aMir').array,1));
+    paperGeo.instanceCount = SKYL_N * 2;
+    const paperMat = new THREE.ShaderMaterial({vertexShader:PAPER_VERT,fragmentShader:PAPER_FRAG,
+      uniforms:skylMat.uniforms,transparent:true,depthTest:true,depthWrite:false,side:THREE.DoubleSide});
+    paperMat.forceSinglePass = true;
+    const paper = new THREE.Mesh(paperGeo,paperMat);
+    paper.frustumCulled = false;
+    paper.renderOrder = 1;
+    skylScene.add(paper);
+  }
+
   const lanterns = { k: 0, on: false, t0: 0 };
   const lampGlowMat = new THREE.ShaderMaterial({ vertexShader: FS_TRI, fragmentShader: LAMPGLOW_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uCenter: { value: new THREE.Vector2() }, uRes: shared.uRes, uRadius: { value: 0.1 }, uGain: { value: 0 }, uStreak: { value: 1 }, uTime: shared.uTime } });
   const PROW_LAMP_UV = { desk: [0.128, 0.371, 0.165], m390: [0.222, 0.344, 0.16] };   // 提燈在船頭貼圖裡的位置（u、v 從左上起算）與半高

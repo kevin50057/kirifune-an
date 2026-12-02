@@ -41,6 +41,8 @@ def install_travel_prow(source, target, dev):
         image = (folder / f'{dev}-prow-lights.webp').read_bytes()
         if name == 'b3':
             fallback = image
+            still = (folder / f'{dev}-prow.png').read_bytes()
+            still_pose = pose
         with Image.open(io.BytesIO(image)) as sheet:
             sheet.load()
             if sheet.mode != 'RGBA' or sheet.width % 2 or sheet.height % 2:
@@ -74,6 +76,9 @@ def install_travel_prow(source, target, dev):
     single['travel'] = dict(common[1], **anchor, atlas=path.as_posix(), width=atlas.width,
                             height=atlas.height, positions=positions, sceneRevision=common[0])
     catalog['prowLight'] = single
+    # 單張去背圖（光層還沒載入、或裝置不分光層時用）也換成同一個機位的那一張
+    replace(target / f'{dev}-prow.png', still)
+    catalog['prow'] = {key: value for key, value in still_pose.items() if key != 'bundle'}
     replace(manifest_file, json.dumps(catalog, separators=(',', ':')).encode())
     return path
 
