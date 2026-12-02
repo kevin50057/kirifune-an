@@ -1,0 +1,37 @@
+SCORE: 81
+Lighting & atmosphere: 87
+Water: 79
+Materials & surfaces: 77
+Architecture & props: 80
+The boat: 80
+Composition & camera: 83
+UI integration: 86
+
+All 25 PNGs were read. The hero is convincing at a glance (about 85-86 on its own); the camera-boat stations and the 390 px bridge frames pull the average down.
+
+What still breaks the illusion
+
+1. **Bow lantern on the camera boat.** It is a clipped, uniformly glowing blob with a hard halo, and its light on the water is a flat milky patch rather than a broken reflection streak. It sits dead centre in every travelling frame and is the largest object on phones. Visible in desk-mid-canal-scene, desk-pass-boat-scene, m390-pass-boat-scene, m390-bridge-scene.
+2. **Camera-boat bow.** The planks are clean and satin-smooth, the rope coil is perfectly wound, and the edges are razor sharp with no wear, damp or dirt. It reads as a game asset against the path-traced plate. Visible in m390-pass-boat-scene, m390-bridge-scene, desk-bridge-scene.
+3. **Canal walls.** One stone pattern with uniform block size and displacement runs the whole length, with a dead-straight coping. There is no tide line, algae band, wet darkening, staining or drainage outlets where the stone meets the water. Visible in desk-mid-canal-scene, desk-bridge-scene, and worst in tod-desk-bridge-sunrise-scene.
+4. **Water away from the hero.** At the bridge it turns to flat dark murk with blotchy, low-resolution sky patches, and the walls and buildings barely reflect. Visible in m390-bridge-scene, tod-m390-bridge-sunrise-scene, desk-bridge-scene. In desk-water-closeup the lantern reflections are detached blobs that do not line up under their sources, and the ripple is a single frequency.
+5. **Sky on mobile.** The cloud plate is soft, mottled and noisy, and it fills 35-40% of the portrait frame. Visible in m390-bridge-scene, m390-hero-scene. The night sky is a flat gradient with no stars or cloud structure (tod-m390-bridge-night-scene, tod-m390-hero-night-scene).
+6. **Moored boat roof.** The shingles show patchy bluish square highlights that read as low-res tiles or solar panels. The hull has no waterline, meniscus or wet band, and the thin mooring post is too clean. Visible in desk-boat-closeup, desk-hero-scene.
+7. **Paper lanterns.** They are all identical, with perfectly even stripes and even luminance, no hot core, no sag or soot, and no variation in brightness. Visible in desk-boat-closeup, desk-pass-boat-scene.
+8. **Sterility.** There are no people, no steam, no laundry, no silhouette in any window, and the windows are uniform amber cards with no interior depth. Visible in desk-mid-canal-scene, desk-bridge-scene.
+9. **Foliage.** The fern at lower left is a cut-out, the twisted trunk behind the arch looks sculpted, and the tree canopies are lit flat. Visible in desk-bridge-scene, m390-bridge-scene.
+10. **Sunrise variant.** The right-hand upper wall blows out into a blank cream plane, and the lanterns go dull without the rest of the exposure adapting. Visible in tod-desk-bridge-sunrise-scene.
+11. **Sky lanterns.** They are the same size and brightness, evenly scattered, with no depth falloff or reflection in the water. Visible in skylanterns-m390-bridge-scene, skylanterns-desk-bridge-scene.
+12. **UI.** On the mobile rooms view the card slices through the lantern arm and the brown scrim muddies the plate (m390-rooms-ui). On desktop the blurred passing-boat lanterns compete with the right-hand card (desk-rooms-ui). The hero UI is clean.
+
+To reach 90+
+
+1. **Fix the bow lantern.** Bring its exposure down by about 1.5 stops, add a hot core with falloff and visible paper ribs, remove the halo, and replace the white water patch with a proper vertically stretched, ripple-broken reflection.
+2. **Dirty the camera-boat bow.** Add worn edges, damp patches, grain variation and frayed rope, and move it lower and off-centre so it frames the shot rather than dominating it, especially at 390 px.
+3. **Give the walls a waterline story.** Add a dark wet band, algae or moss gradient, streak stains, a few displaced or missing stones, drain holes and an uneven coping, and use at least two stone variants to break the repetition.
+4. **Carry the hero's water quality to the bridge stations.** Make the reflections of walls and buildings coherent, align lantern reflections under their sources, layer two or three ripple scales, and add a contact ripple and wet line on the hulls and posts.
+5. **Replace the sky for portrait.** Use a higher-resolution, denoised cloud plate, and add stars or thin cloud to the night variant.
+6. **Vary the lanterns.** Change brightness, colour temperature, size and tilt, and leave one unlit. Fix the roof shingle specular.
+7. **Add life.** Put one silhouette behind a shoji, steam from a vent, interior depth in two or three windows, and a few floating leaves or debris.
+8. **Fix the sunrise.** Clamp the blown-out wall and re-balance lantern intensity.
+9. **Fix the mobile rooms layout.** Position the card clear of the lantern, or shift the scene framing, and use a neutral scrim instead of the brown one.

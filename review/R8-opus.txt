@@ -1,0 +1,35 @@
+SCORE: 80
+Lighting & atmosphere: 82
+Water: 78
+Materials & surfaces: 76
+Architecture & props: 77
+The boat: 73
+Composition & camera: 79
+UI integration: 74
+
+What still breaks the illusion (most damaging first)
+
+1. **Plate-transition smearing during scroll.** In desk-rooms-ui the moored boat's lanterns and roof on the right are stretched and translucent, and the left wall looks pulled like a rubber sheet. In m390-rooms-ui the bow lantern, pole and bridge are doubled and blurred. This is what a phone visitor actually sees while scrolling, and it reads straight away as image processing, not as footage.
+2. **The moored boat's roof looks like solar panels.** It is a grid of flat, glossy, blue-tinted tiles with sky reflections in a regular pattern (desk-hero-scene, m390-hero-scene, desk-boat-closeup, tod-m390-hero-sunrise-scene). It is the first thing you notice on the hero subject.
+3. **The bridge water has no reflection of the arch.** A still canal under a round stone arch should show the arch and its reflection closing into a circle. Here the water under the bridge is just dark haze with lantern streaks (desk-bridge-scene, tod-desk-bridge-night-scene, m390-bridge-scene). Near the camera on mobile the reflections break into blocky rectangular smears (m390-bridge-scene, tod-m390-bridge-sunrise-scene).
+4. **The arch has no voussoirs.** The stones are laid in horizontal courses and the arch edge is a smooth dark bevelled band. This shows most where the bridge fills the phone frame (m390-bridge-scene, skylanterns-m390-bridge-scene).
+5. **The bow lantern looks like an emissive prop.** It is evenly overexposed with a soft bloom, hangs from a perfectly smooth bent tube, and barely lights the deck, rope or water below it. It stays the same brightness at sunrise and at night (desk-mid-canal-scene, tod-desk-bridge-sunrise-scene, m390-pass-boat-scene).
+6. **The lanterns are cloned.** Every lantern on the moored boat and the facades has the same size, ribbing and brightness (desk-boat-closeup, desk-hero-scene). The sky lanterns are even-sized glowing ovals spaced evenly, with no visible flame, no dimming with distance and no light on anything around them, so they read as stickers (skylanterns-m390-bridge-scene, skylanterns-m390-hero-scene).
+7. **The water ripples look tiled.** desk-water-closeup shows one ripple frequency and direction across the whole canal. There is no slack water along the walls, no scum or debris lines, and no change where the boat meets the water. The moored hull also shows no dark contact line or meniscus, so it looks like it is floating above the water (desk-hero-scene, desk-water-closeup).
+8. **The stone walls are too clean and too regular.** Block sizes repeat, there is no darker wet band or algae at the waterline, and no streaking or efflorescence. Fence posts are evenly spaced and blocky (desk-mid-canal-scene, desk-bridge-scene).
+9. **The night sky is an empty flat navy gradient** with no cloud, glow or variation (tod-desk-bridge-night-scene, tod-m390-bridge-night-scene). The dawn sky in the bridge shot is brighter and flatter than the lit windows suggest, like an HDRI pasted behind the scene (desk-bridge-scene).
+10. **The bridge shot is a dead-centre, symmetrical one-point composition** (desk-bridge-scene and its time-of-day versions). It reads as an arch-viz hero render, not as a camera on a drifting boat. On mobile the bow is cut off awkwardly and the lantern sits in the bottom-left corner (m390-bridge-scene).
+11. **The foliage is sparse.** Leaves don't glow when backlit and the trees grow out of wall tops cleanly with no root disturbance (desk-bridge-scene, m390-pass-boat-scene).
+
+To reach 90+ (in priority order)
+
+1. **Fix the transitions.** Never show a mid-transition depth-warped frame. Clamp parallax displacement, or cross-dissolve with a soft fog or brightness dip and no geometric stretch. Before showing the UI, hold each plate until it has fully landed, or shorten the blend to under about 200 ms.
+2. **Re-material the moored boat's roof.** Use rough, matte cedar shingles or kawara tiles with dew-level sheen and individual variation. Remove the blue glossy grid.
+3. **Re-render the bridge plates with true planar or ray-traced water reflection,** so the arch reflection closes the circle. Get rid of the blocky reflection smears in the mobile plates and render those plates at the mobile aspect ratio rather than cropping.
+4. **Rebuild the arch with radial voussoirs and a keystone,** plus weathering on the intrados: dark damp staining and moss.
+5. **Ground the bow lantern.** Give it a proper bracket on the post, lower it and add a hot core in the paper. Let it light the deck, rope and a pool of water. Scale its intensity down at sunrise.
+6. **Randomise every lantern.** Vary size, tilt, paper tint, wear and brightness by ±15–25%. Make sky lanterns smaller with distance, dimmer through the haze, with visible flame cores and irregular clustering.
+7. **Break up the water.** Layer two or three ripple frequencies, add calm patches near the walls, a contact meniscus and shadow under the moored hull, and a scatter of debris and scum lines.
+8. **Add waterline grime to the stone walls:** a wet-dark band, algae, streaks, a few displaced or chipped blocks, and irregular spacing for the fence posts.
+9. **Replace the sky.** Night needs a photographed sky with haze and city glow. In the bridge plate, dawn should sit darker against the lit windows.
+10. **Move the bridge camera.** Offset it about 10–15% off-centre with slight yaw and roll, so it feels like a seat in a drifting boat.
