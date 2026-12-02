@@ -1,0 +1,32 @@
+SCORE: 81
+Lighting & atmosphere: 85
+Water: 79
+Materials & surfaces: 78
+Architecture & props: 80
+The boat: 78
+Composition & camera: 79
+UI integration: 83
+
+What still breaks the illusion (most damaging first)
+
+1. The camera boat's bow and its lantern read as CG. The planks are evenly spaced, clean and evenly lit. The coiled rope is a perfect torus. The right-hand plank or oar is a flat slab with no edge wear. The bow lantern is a self-lit toy with crisp, even stripes, and it puts no warm spill on the hull or pole right next to it. This object is in the foreground of every travelling station, so viewers look at it most. Visible in desk-bridge-scene, desk-mid-canal-scene, m390-pass-boat-scene and m390-bridge-scene.
+2. The bow lantern's reflection is wrong. It is a sparkly, stippled blob, like noise or dithering, not a stretched streak broken by ripples. It also sits almost directly below the lantern with very little vertical smear. Visible in m390-bridge-scene, m390-pass-boat-scene, tod-m390-bridge-night-scene and desk-bridge-scene.
+3. The sky lanterns look pasted on. They are flat orange pills with uniform brightness. They have no halo, no flame hotspot and no blur at a distance, and they don't reflect in the water. Fireflies barely register. The whole night mode reads as a sprite overlay. Visible in skylanterns-m390-hero-scene and skylanterns-desk-bridge-scene.
+4. The sunrise end of the slider isn't sunrise. It washes everything grey-lilac, and the roof eaves get thin glowing edges that look like LED strips, not low sunlight. There is no warm key light, no direction and no shadow. Visible in tod-desk-hero-sunrise-scene (right-hand eaves) and tod-m390-hero-sunrise-scene.
+5. The canal walls look procedural. Blocks are about the same size, the joints are clean like a grid, and the coping is flat and uniform. There is little waterline staining, algae band, efflorescence or wet darkening at the bottom. Visible in desk-bridge-scene, desk-mid-canal-scene and desk-boat-closeup.
+6. The bridge stations are symmetrical and look like a game level. The framing is dead-centre one-point perspective, and the view through the arch ends in a box. The far wall is flat, a building and tree trunk float behind it, and the canal reads as a dead end. Visible in desk-bridge-scene, m390-bridge-scene and tod-m390-bridge-sunrise-scene.
+7. The water surface pattern is uniform. The fine ripple normal is the same everywhere. The sky-reflection band has soft but CG-like edges, and floating leaves look like decals. There is no hull-water contact on the moored boat: no meniscus, no dark wet band and no ripple interruption. Visible in desk-water-closeup and desk-boat-closeup.
+8. The moored boat's details are too regular. All its lanterns have identical banding and brightness. The roof shingles are uniform, the hull wood is too clean, and the bucket and teapot look like library props. Visible in desk-boat-closeup.
+9. The pass-boat composition on mobile is weak. At 390 px the passing boat is reduced to a sliver at the right edge, so the station's subject is lost. Visible in m390-pass-boat-scene.
+10. The mobile UI is crowded at the bottom. The three mode pills sit cramped under the CTAs, and the right pill nearly touches the edge. The frosted room card covers the bow, so the scene behind it turns to mud. Visible in m390-hero-ui and m390-rooms-ui.
+
+To reach 90+ (in priority order)
+
+1. Rebuild the camera boat in the foreground: uneven plank widths, gaps, scuffs, worn edges and wet dark patches near the waterline; a real coiled rope with fibre normals and an irregular lay; bevel the oar and give it grain; bake the bow lantern's warm bounce onto the pole, the bow and the nearby planks; lantern paper with ribs, a slightly brighter centre hotspot and some irregularity.
+2. Fix the reflection of point lights: vertically stretched streaks broken by the ripple normal, anisotropic and smeared, no dithered sparkle. Bow lantern first.
+3. Add a real sunrise key light: low, warm, directional sun from one end of the canal plus a sky gradient with a warm horizon; light only the upper facades and roofs, keep the canal in cool shadow; remove the emissive-looking eave strips.
+4. Make the sky lanterns real light sources: soft bloom halo and flame hotspot; vary size and brightness with distance, atmospheric blur on the far ones; faint flickering reflections in the water and a slight warm lift in the mist.
+5. Add wear to the masonry: vary block size and orientation; recess and darken the joints; wet tide band, algae and moss streaks, vertical runoff stains under the coping and drains.
+6. Fix the bridge stations: shift the camera off-axis and roll it slightly; extend the canal visibly beyond the arch with a bend or receding lights; thicken the mist behind the arch to hide the backdrop's edge.
+7. Improve the water and the moored boat: patches of calm and disturbed water and wind streaks; hull contact (dark wet band, subtle ripple ring); vary the moored lanterns; grime and weathering on the hull.
+8. Fix the mobile framing and UI: reframe the 390 px pass-boat station; move the mode pills into a single compact row or a menu; reduce the blur on the room card, or move the card off the bow.

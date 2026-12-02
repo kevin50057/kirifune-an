@@ -1,0 +1,37 @@
+SCORE: 80
+Lighting & atmosphere: 86
+Water: 77
+Materials & surfaces: 76
+Architecture & props: 80
+The boat: 83
+Composition & camera: 81
+UI integration: 80
+
+(All 25 listed PNGs were read. No files edited.)
+
+What still breaks the illusion
+
+1. The visitor's own bow and its lantern - m390-bridge-scene, m390-pass-boat-scene, desk-bridge-scene, desk-mid-canal-scene. On a phone it fills the bottom third of the frame and is the most CG object in the project: ruler-even planks with uniform black seams, razor-clean gunwales, a perfect torus for the rope coil, a flat board for the oar, no wear or wet sheen. The lantern is saturated orange with a banded gradient, and its reflection is a compact mirrored blob with sparkle noise instead of a long broken streak.
+2. Water at the travelling stations - desk-bridge-scene, tod-desk-bridge-night-scene, desk-mid-canal-scene. It reads as a dark polished floor: almost no ripple structure, blotchy reflections, walls and windows barely reflected. There is no waterline anywhere: no wet band, algae or contact shadow where wall or hull meets water. In desk-water-closeup the moored hull dissolves into the surface through a haze line and its reflection is smeared.
+3. Canal-wall masonry - desk-mid-canal-scene, desk-pass-boat-scene, tod-desk-bridge-sunrise-scene. One stone scan at one scale, joints drawn as inked black lines, dead-straight clean coping, no damp gradient toward the water, identical plant sprigs stuck on.
+4. Sunrise end of the slider - tod-desk-hero-sunrise-scene, tod-m390-hero-sunrise-scene, tod-desk-bridge-sunrise-scene. Flat mauve overcast with no directional key or warm rim, and eave edges glowing like LED strips. Stone turns clay-grey and the lanterns lose their pools and reflections. This is the most "render" state on the page.
+5. Lanterns - desk-boat-closeup, desk-hero-scene. Every lantern has the same stripe pattern, hue and brightness, with no hot core, ribs or frame. The foreground mooring lantern is softer than the post right beside it, a focus mismatch that exposes the composite.
+6. Through the arch - m390-bridge-scene, tod-m390-bridge-sunrise-scene, tod-desk-bridge-sunrise-scene. Vertical streaking and white speckle noise on the far walls, a smeared, twisted trunk at right, and a shallow stage-set backdrop.
+7. Sky-lantern mode - skylanterns-m390-hero-scene, skylanterns-desk-bridge-scene. Flat identical sprites with no size or blur variation, no glow in the mist and no reflection in the water. The sky is a saturated navy with blotchy noise; fireflies read as pixels.
+8. Plate softness on desktop - desk-water-closeup, desk-mid-canal-scene, desk-rooms-ui. Upscaled, slightly smeared detail.
+9. UI - m390-rooms-ui: the scrim is so heavy the scene becomes brown mud, and the card slices through the bow lantern. m390-hero-ui: five controls are stacked in the bottom fifth, with the tool pills crowding the CTAs. desk-rooms-ui: the opaque header band chops the image.
+
+What holds: the dawn hero (desk-hero-scene, m390-hero-scene, desk-hero-ui) is convincing at a glance - roughly 86-88 on its own. The score is pulled down by the other stations and modes.
+
+To reach 90+
+
+1. Rebuild the POV bow. Use irregular plank widths, chamfered and worn edges, wet specular, a braided sagging rope and a round-loomed oar. Lower or crop it to at most about 18% of the phone frame height. Make the lantern cream paper with ribs and a hot core.
+2. Carry the hero's water quality to every station. Match the ripple scale, stretch and break the reflections of walls, windows and lanterns vertically, and add a wet dark band, algae line and contact occlusion at every wall and hull. Add a few floating leaves.
+3. Fix the masonry. Blend two or three scans, vary block size, add moss and damp darkening toward the water, chip and stagger the coping, and let the joints be shadow rather than black line.
+4. Fix or clamp sunrise. Add a low warm directional key with a cool shadow side, remove the emissive eave edges, and keep lantern reflections alive. Otherwise limit the slider to the range that holds.
+5. Break lantern uniformity. Vary brightness, hue and size, reduce the bloom, and correct the foreground focus mismatch.
+6. Re-render the beyond-arch plate with more samples and a denoise pass, and add a deeper background layer.
+7. Sky lanterns: add depth-scaled size and blur, a soft glow into the mist, and water reflections. Desaturate the night sky.
+8. Mobile UI: lighten the rooms scrim, keep cards from cutting the bow lantern, and collapse the three tool pills into one control.
+
+Items 1-3 alone should move this from 80 to about 87. Items 4-5 are needed to cross 90.
