@@ -49,4 +49,5 @@ async def main():
             await pg.evaluate("__canal.setLanterns(true)"); await tod(pg,0.07,12000); await pg.screenshot(path=f"{OUT}/skylanterns-{name}-bridge-scene.png")
             await ctx.close()
         await b.close()
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

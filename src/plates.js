@@ -141,7 +141,7 @@ vec3 finish(vec3 c, vec2 suv, float aspect, float seed){
   c *= 1.0 - 0.3 * smoothstep(0.32, 1.0, length(q) * 1.35);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   float n = 0.6 * (h21(gl_FragCoord.xy + seed * vec2(37.0, 17.0)) + h21(gl_FragCoord.xy + vec2(71.0, 113.0) + seed * vec2(11.0, 53.0)) - 1.0) + 0.25 * (h21(floor(gl_FragCoord.xy * 0.5) + vec2(301.0, 77.0) + seed * vec2(5.0, 29.0)) - 0.5);
-  return c + n * 0.02 * (0.3 + 0.7 * smoothstep(0.02, 0.25, l) * (1.0 - smoothstep(0.35, 0.85, l)));
+  return c + n * 0.011 * (0.3 + 0.7 * smoothstep(0.02, 0.25, l) * (1.0 - smoothstep(0.35, 0.85, l)));   // 細顆粒減半：平滑的暗水與夜空上，均勻的顆粒被看成雜點
 }`;
 
 // 即時打光：每一站除了合成好的底圖，另有四層「線性光量」——天光、日出的太陽、提燈、紙窗（同一次 Cycles 算圖的 light groups）。
@@ -238,7 +238,7 @@ const PLATE_FRAG = /* glsl */`
 precision highp float;
 uniform sampler2D tPlate; uniform sampler2D tMask; uniform sampler2D tEdge; uniform sampler2D tGlow; uniform sampler2D tSim;
 uniform vec4 uDomain; uniform vec2 uSimTexel; uniform vec2 uPlateTan; uniform vec3 uRight; uniform vec3 uFwd;
-uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo, uRelit, uLamp, uView, uWire, uRain, uSplit; uniform vec2 uRes, uGrid; uniform vec3 uAmb;
+uniform float uWaterMist, uPlateW; uniform float uTime, uAlpha, uFeather, uSimOn, uSeed, uAspect, uCalm, uLive, uDawn, uMist, uHalo, uRelit, uLamp, uView, uWire, uRain, uSplit; uniform vec2 uRes, uGrid; uniform vec3 uAmb;
 uniform vec3 uPO, uPR, uPU, uPF;
 uniform float uMipOffset; uniform bool uFillOnly, uIsolated;
 uniform sampler2D tHull; uniform float uDetailedPlate; uniform vec3 uWx, uWy;   // 水面三項的強度：細碎波、貼岸接觸、暗水層次；uWy：細碎波遠處淡出、遠處倒影柔化、夜裡暗水的底光
@@ -386,7 +386,10 @@ void main(){
     glint = dot(sv, sv) * inside; svx = sv * inside; ins = inside; wd = d1; wp = pw.xz; opn = open; ruf *= inside;
     blurR = R * 0.22 * clamp(soft, 0.0, 1.0);
   }
-  vec3 c = textureLod(tPlate, uv, 0.0).rgb;   // 第 0 級：分支裡的隱含微分不可靠，讓它自己挑縮圖層級會在水邊與深度落差處冒出一點一點的碎屑
+  // 水面：算圖的解析度比螢幕高時，第 0 級取樣會把離線算圖殘留的細雜點原樣搬上來（再被下面的直向抹開拉成雨絲）。
+  // 水面改用和螢幕相稱的縮圖層級，再多一點點，把雜點濾掉；倒影的大形與燈影不受影響
+  float wLod = m > 0.5 ? max(log2(uPlateW / max(uRes.x, 1.0)), 0.0) + 0.45 : 0.0;
+  vec3 c = textureLod(tPlate, uv, wLod).rgb;   // 第 0 級：分支裡的隱含微分不可靠，讓它自己挑縮圖層級會在水邊與深度落差處冒出一點一點的碎屑
   if (m > 0.5) {
     c = mix(c, textureLod(tPlate, uv, 1.7).rgb, uWy.y * smoothstep(5.0, 12.0, wd) * ins);   // 十公尺外的倒影：位移場一格一格的邊用較粗的取樣抹平
     // 水面上有無數看不見的細波，每一道都把倒影往上下推一點：合起來是「上下方向被抹開」，左右仍然銳利。
@@ -397,9 +400,9 @@ void main(){
     L *= mix(1.0, 0.20, uDetailedPlate); // Keep the resolved Cycles ripples in the high-sample plates.
     vec3 acc = c; float ws = 1.0;
     for (int k = 1; k <= 4; k++) {
-      float o = (float(k) - 0.5 + dz) * 0.25, w = exp(-2.2 * o * o);
+      float o = (float(k) - 0.5) * 0.25, w = exp(-2.2 * o * o);   // 固定的取樣位置：每個像素各自抖動會在暗水上織出一條條直向的細紋
       vec2 dx = vec2(blurR.x * 0.35 * (mod(float(k), 2.0) - 0.5), 0.0);
-      acc += (textureLod(tPlate, uv + dx + vec2(0.0, o * L), 0.0).rgb + textureLod(tPlate, uv - dx - vec2(0.0, o * L), 0.0).rgb) * w; ws += 2.0 * w;
+      acc += (textureLod(tPlate, uv + dx + vec2(0.0, o * L), wLod).rgb + textureLod(tPlate, uv - dx - vec2(0.0, o * L), wLod).rgb) * w; ws += 2.0 * w;
     }
     c = acc / ws;
     c *= 1.0 + 0.75 * hullFresnel;
@@ -505,6 +508,8 @@ void main(){
     dens += plume * exp(-max(0.0, samplePos.y) * 1.35);
   }
   dens *= 0.011 * fogSpan * uMist * (1.0 - 0.25 * uDawn);
+  // 水面的像素：算圖裡視線到水面那一段的霧已經在了，這裡只留一點會飄的。疊滿會把倒影（石拱、燈、屋簷）又蓋回一片灰
+  dens *= 1.0 - uWaterMist * step(0.5, m);
   c = mix(c, mix(vec3(0.38, 0.39, 0.5) * uAmb, g6 * 1.45 + 0.03 * uAmb, 0.6), clamp(dens, 0.0, 0.55));
   c = mix(c, c * vec3(1.08, 1.02, 0.94) + vec3(0.014, 0.007, 0.0), uDawn * 0.7 * (1.0 - uRelit));   // 破曉：冷色慢慢讓出一點暖（有分層打光時由光本身來變，這裡不再疊）
   if (uLive > 0.5) {
@@ -890,7 +895,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     uPortLamps: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uBoatCenter: { value: new THREE.Vector2() }, uPortSide: { value: new THREE.Vector2() }, uHasPortLamps: { value: false },
     tSim: { value: null }, uDomain: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, DOMAIN.w, DOMAIN.l) }, uSimTexel: { value: new THREE.Vector2(1 / SIM_W, 1 / SIM_H) },
-    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uWy: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
+    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uWaterMist: { value: 0.6 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uWy: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
     uRight: { value: new THREE.Vector3(1, 0, 0) }, uFwd: { value: new THREE.Vector3(0, 0, -1) },
     uBoatBase: { value: 0.05 },
   };
@@ -1268,6 +1273,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
         mat.uniforms.uHasPortLamps = { value: st.portLamps.length === 3 };
       }
       mat.uniforms.uMipOffset = { value: Math.log2(img.naturalWidth / (owner.dev === 'desk' ? 1728 : 864)) };
+      mat.uniforms.uPlateW = { value: img.naturalWidth };
       mat.uniforms.uDetailedPlate = { value: st.spp >= 512 || st.screenOnly ? 1 : 0 };
       st.plateTex = mat.uniforms.tPlate.value;
       const mesh = new THREE.Mesh(geometry, mat); mesh.frustumCulled = false;
@@ -2134,6 +2140,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       if (!moving && ready) { updateLight(0); render(); }
     },
     wire: false,
+    tune(k, v) { const u = shared[k]; if (!u) return; if (u.value?.fromArray) u.value.fromArray(v); else u.value = v; if (!moving && ready) render(); },   // 量測用：直接改水面與霧的共用參數
     get gpu() { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); },
     get renderInfo() { const i = renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries }; },
     debugCam: (p, t, f = 40, focus = 0) => { dbgCam = p ? { p, t, f, focus } : null; if (!moving && ready) render(); },
