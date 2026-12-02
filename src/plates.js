@@ -230,8 +230,9 @@ function lightAt(t) {
 }
 
 const PLATE_VERT = /* glsl */`
+attribute float aSeam; varying float vSeam;
 varying vec2 vUv; varying vec3 vWorld;
-void main(){ vUv = uv; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+void main(){ vUv = uv; vWorld = position; vSeam = aSeam; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 
 const PLATE_FRAG = /* glsl */`
 precision highp float;
@@ -289,10 +290,14 @@ vec3 withGrid(vec3 c) {
   vec2 g = vUv * uGrid / 4.0, d = abs(fract(g - 0.5) - 0.5) / fwidth(g);
   return mix(c, vec3(1.0, 0.78, 0.5), 0.5 * (1.0 - smoothstep(0.0, 1.2, min(d.x, d.y))));
 }
+uniform float uTrust; varying float vSeam;
 float plateAlpha(vec2 uv) {
-  if (uFeather < 0.5) return uAlpha;
-  vec2 e = min(uv, 1.0 - uv);
-  return uAlpha * smoothstep(0.0, 0.035, min(e.x, e.y));
+  float a = uAlpha;
+  if (uFeather > 0.5) { vec2 e = min(uv, 1.0 - uv); a *= smoothstep(0.0, 0.035, min(e.x, e.y)); }
+  // 兩站交疊時，疊上去的那一站：前後落差很大的地方（前景的輪廓）網格是連著的，換了視點就被拉成一條條長三角形。
+  // 載入時就標好這些格點（vSeam：0 落差大 → 1 平順），交疊時那裡讓底下那一站透出來，不疊上拉紋與殘影；邊緣是內插的，沒有鋸齒
+  if (uTrust > 0.5) a *= vSeam;
+  return a;
 }
 void main(){
   // 底圖座標不用頂點內插的那一份：一個三角形的三個角如果一近一遠（前景的輪廓、倒影的輪廓都是），內插出來的座標在三角形裡是歪的，
@@ -1202,8 +1207,17 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       const a = j * nx + i, b2 = a + 1, c = a + nx, e = c + 1;
       idx[n++] = a; idx[n++] = c; idx[n++] = b2; idx[n++] = b2; idx[n++] = c; idx[n++] = e;
     }
+    // 每個格點和四鄰在網格上的距離差多少（取對數）：差得多的就是前景輪廓，換視點時會被拉開
+    const seam = new Float32Array(nx * ny), L = new Float32Array(nx * ny);
+    for (let k = 0; k < nx * ny; k++) L[k] = Math.log(Math.max(D1[k], 0.05));
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; let r = 0;
+      if (i > 0) r = Math.max(r, Math.abs(L[k] - L[k - 1])); if (i < GW) r = Math.max(r, Math.abs(L[k] - L[k + 1]));
+      if (j > 0) r = Math.max(r, Math.abs(L[k] - L[k - nx])); if (j < GH) r = Math.max(r, Math.abs(L[k] - L[k + nx]));
+      const x = Math.min(1, Math.max(0, (r - 0.16) / 0.3)); seam[k] = 1 - x * x * (3 - 2 * x);
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aSeam', new THREE.BufferAttribute(seam, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     return g;
   }
   async function loadDecodedImage(url, avifUrl) {
@@ -1241,7 +1255,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       if (owner.disposed || st.active === false) { for (const t of made) t.dispose(); geometry.dispose(); return; }
       const mat = new THREE.ShaderMaterial({
         vertexShader: PLATE_VERT, fragmentShader: PLATE_FRAG, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true,
-        uniforms: { ...shared, tPlate: { value: tPlate }, tMask: { value: tMask }, tEdge: { value: tEdge }, tGlow: { value: tGlow }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) }, ...plateBasis(st), uAlpha: { value: 1 }, uFeather: { value: 0 }, uRelit: { value: 0 }, uGrid: { value: new THREE.Vector2(st.grid[0], st.grid[1]) } },
+        uniforms: { ...shared, tPlate: { value: tPlate }, tMask: { value: tMask }, tEdge: { value: tEdge }, tGlow: { value: tGlow }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) }, ...plateBasis(st), uAlpha: { value: 1 }, uFeather: { value: 0 }, uTrust: { value: 0 }, uRelit: { value: 0 }, uGrid: { value: new THREE.Vector2(st.grid[0], st.grid[1]) } },
       });
       if (st.portLamps) {
         // Each side of a dissolve must reflect the lamps present in its own photograph.
@@ -1834,10 +1848,11 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     light.resolution = light.on && dominant?.lit ? (dominant.layerTex ? 'full' : 'preview') : null;
     api.station = A?.sideOf || A?.name || null; api.nextStation = B?.sideOf || B?.name || null; api.displayStation = dominant?.sideOf || dominant?.name || null; api.rightCamera = !!dominant?.sideOf; api.blend = +w.toFixed(3); api.leg = +t.toFixed(3);
     api.rightMixed = !!(B && w > 0.001 && w < 0.999 && !!A?.sideOf !== !!B.sideOf);
-    if (A && A.mesh && (w < 0.999 || !atB) && api.solo !== 2) { A.mesh.material.uniforms.uAlpha.value = 1; A.mesh.material.uniforms.uFeather.value = 0; scenes[0].add(A.mesh); renderer.render(scenes[0], camera); }
+    const crossing = !!(A && B && t > 0.001 && t < 0.999 && !api.solo) && api.trust !== false;
+    if (A && A.mesh && (w < 0.999 || !atB) && api.solo !== 2) { A.mesh.material.uniforms.uAlpha.value = 1; A.mesh.material.uniforms.uFeather.value = 0; A.mesh.material.uniforms.uTrust.value = 0; scenes[0].add(A.mesh); renderer.render(scenes[0], camera); }
     if (B && B.mesh && w > 0.001) {
       renderer.clearDepth();
-      B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
+      B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; B.mesh.material.uniforms.uTrust.value = crossing ? 1 : 0; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
     }
     const skA = lanterns.k * (light.on ? clamp01((0.3 - light.tod) / 0.15) : 1);   // 天亮了就看不到了
     if (skA > 0.01 && !dbgCam && shared.uView.value < 0.5 && !light.solo) { skylMat.uniforms.uAlpha.value = skA; skylMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); skylMat.uniforms.uTime.value = (moving ? time : 40) - lanterns.t0 + 40; renderer.render(skylScene, camera); }
