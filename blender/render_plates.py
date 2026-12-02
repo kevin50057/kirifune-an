@@ -199,7 +199,7 @@ FLAT = {  # 沒有掃描材質可配的小東西：單色
     'noren_indigo': ((0.02, 0.03, 0.09), 0.9), 'noren_peach': ((0.46, 0.26, 0.2), 0.9), 'noren_mauve': ((0.33, 0.25, 0.3), 0.9), 'noren_cream': ((0.42, 0.38, 0.31), 0.9),
     'felt': ((0.075, 0.02, 0.018), 0.95),
 }
-LITMUL = {'glow_prow':4.6, 'glow_room': 0.3, 'glow_ember': 0.6}
+LITMUL = {'glow_prow': float(os.environ.get('PROW_LIT', 4.6)), 'glow_room': 0.3, 'glow_ember': 0.6}
 _IMG = {}
 def tex_img(asset, kind, srgb=False):
     key = asset + kind
@@ -222,7 +222,7 @@ def make_pbr():
         if kind == 'emit':   # 窗紙與提燈：鏡頭看到的是畫好的紙面（不過曝），照亮周圍用的是另一個強度
             em = N.new('ShaderNodeTexImage'); em.image = IM_EM; L.new(uva.outputs[0], em.inputs[0])
             lp = N.new('ShaderNodeLightPath'); mxs = N.new('ShaderNodeMix'); mxs.data_type = 'FLOAT'
-            mxs.inputs[2].default_value = ex['strength'] * KLIT * LITMUL.get(name, 1.0); mxs.inputs[3].default_value = KCAM * (2.8 if name=='glow_prow' else 1.0)
+            mxs.inputs[2].default_value = ex['strength'] * KLIT * LITMUL.get(name, 1.0); mxs.inputs[3].default_value = KCAM * (float(os.environ.get('PROW_KCAM', 2.0)) if name=='glow_prow' else 1.0)
             vis = N.new('ShaderNodeMath'); vis.operation = 'MAXIMUM'; L.new(lp.outputs['Is Camera Ray'], vis.inputs[0]); L.new(lp.outputs['Is Glossy Ray'], vis.inputs[1]); L.new(vis.outputs[0], mxs.inputs[0])   # 水裡的倒影也算「看到的」
             bs.inputs['Base Color'].default_value = (0.5, 0.42, 0.3, 1); bs.inputs['Roughness'].default_value = 0.8
             gm = N.new('ShaderNodeGamma'); gm.inputs['Gamma'].default_value = float(os.environ.get('EGAMMA', 2.2)); L.new(em.outputs[0], gm.inputs['Color'])
@@ -391,6 +391,30 @@ for slot in OB['prow'].material_slots:
     bs.inputs['Coat Roughness'].default_value=.13 if rail else .21
     bs.inputs['Coat IOR'].default_value=1.335
 assert applied_finish == {'boat_cap','boat_rail'}, applied_finish
+# 鏡頭船的其他木料：甲板、艙內、槳、船殼。一塊塊濕的地方顏色深、帶一層水光；乾的地方有踩舊磨淡的深淺
+for slot in OB['prow'].material_slots:
+    if slot.material is None or slot.material.name not in ('boat_deck', 'boat_in', 'oar', 'boat_hull'): continue
+    kind_ = slot.material.name; material = slot.material.copy(); material.name = 'rider_' + kind_; slot.material = material
+    nodes = material.node_tree.nodes; links = material.node_tree.links
+    bs = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED'); src = bs.inputs['Base Color'].links[0].from_socket
+    coord = nodes.new('ShaderNodeTexCoord')
+    damp = nodes.new('ShaderNodeTexNoise'); damp.inputs['Scale'].default_value = 2.1; damp.inputs['Detail'].default_value = 3.0; damp.inputs['Roughness'].default_value = 0.55
+    links.new(coord.outputs['Object'], damp.inputs['Vector'])
+    wet = nodes.new('ShaderNodeMapRange'); wet.interpolation_type = 'SMOOTHERSTEP'
+    wet.inputs['From Min'].default_value = 0.47; wet.inputs['From Max'].default_value = 0.66; wet.inputs['To Min'].default_value = 0.0
+    wet.inputs['To Max'].default_value = dict(boat_deck=0.9, boat_in=0.6, oar=0.5, boat_hull=0.35)[kind_]
+    links.new(damp.outputs['Fac'], wet.inputs['Value'])
+    worn = nodes.new('ShaderNodeTexNoise'); worn.inputs['Scale'].default_value = 11.0; worn.inputs['Detail'].default_value = 2.0
+    stretch = nodes.new('ShaderNodeVectorMath'); stretch.operation = 'MULTIPLY'; stretch.inputs[1].default_value = (1.0, 0.25, 1.0)
+    links.new(coord.outputs['Object'], stretch.inputs[0]); links.new(stretch.outputs[0], worn.inputs['Vector'])
+    shade = nodes.new('ShaderNodeMapRange'); shade.inputs['From Min'].default_value = 0.3; shade.inputs['From Max'].default_value = 0.75
+    shade.inputs['To Min'].default_value = 0.74; shade.inputs['To Max'].default_value = 1.2; links.new(worn.outputs['Fac'], shade.inputs['Value'])
+    tone_ = nodes.new('ShaderNodeMix'); tone_.data_type = 'RGBA'; tone_.blend_type = 'MULTIPLY'; tone_.inputs[0].default_value = 1.0
+    grey = nodes.new('ShaderNodeCombineColor'); [links.new(shade.outputs[0], grey.inputs[i]) for i in range(3)]
+    links.new(src, tone_.inputs[6]); links.new(grey.outputs[0], tone_.inputs[7])
+    soak = nodes.new('ShaderNodeMix'); soak.data_type = 'RGBA'; soak.blend_type = 'MULTIPLY'; soak.inputs[7].default_value = (0.5, 0.47, 0.43, 1)
+    links.new(wet.outputs[0], soak.inputs[0]); links.new(tone_.outputs[2], soak.inputs[6]); links.new(soak.outputs[2], bs.inputs['Base Color'])
+    links.new(wet.outputs[0], bs.inputs['Coat Weight']); bs.inputs['Coat Roughness'].default_value = 0.12; bs.inputs['Coat IOR'].default_value = 1.335
 
 
 # ---------------------------------------------------------------- 3. 柳葉：真的葉片卡（LeafSet013），一枝一枝掛下來
@@ -629,6 +653,44 @@ breeze = WN.new('ShaderNodeMath'); breeze.operation = 'MULTIPLY_ADD'
 breeze.inputs[1].default_value = 0.34
 breeze.inputs[2].default_value = wbp.inputs['Strength'].default_value
 WL.new(gust.outputs[0], breeze.inputs[0]); WL.new(breeze.outputs[0], wbp.inputs['Strength'])
+# The middle of the open reach catches a crosswind between the two banks.
+# Small wind waves redistribute sky reflections while the sheltered bridge pool stays calm.
+reach_scale = WN.new('ShaderNodeVectorMath')
+reach_scale.operation = 'MULTIPLY'
+reach_scale.inputs[1].default_value = (1 / 2.1, 1 / 6.0, 0)
+WL.new(wg.outputs['Position'], reach_scale.inputs[0])
+reach_distance = WN.new('ShaderNodeVectorMath')
+reach_distance.operation = 'DISTANCE'
+reach_distance.inputs[1].default_value = (0, 19.0 / 6.0, 0)
+WL.new(reach_scale.outputs['Vector'], reach_distance.inputs[0])
+reach_profile = WN.new('ShaderNodeMapRange')
+reach_profile.interpolation_type = 'SMOOTHERSTEP'
+reach_profile.inputs['From Min'].default_value = 0.15
+reach_profile.inputs['From Max'].default_value = 1.05
+reach_profile.inputs['To Min'].default_value = 0.88
+reach_profile.inputs['To Max'].default_value = 0.0
+WL.new(reach_distance.outputs['Value'], reach_profile.inputs['Value'])
+# Directional, irregular ripples overlap in a short open stretch of the channel.
+wave_axes = WN.new('ShaderNodeMapping')
+wave_axes.inputs['Rotation'].default_value[2] = math.radians(14)
+WL.new(wg.outputs['Position'], wave_axes.inputs['Vector'])
+wave_axes.inputs['Scale'].default_value = (2.3, 9.0, 1.0)
+surface_wave = WN.new('ShaderNodeTexNoise')
+surface_wave.inputs['Scale'].default_value = 1.0
+surface_wave.inputs['Distortion'].default_value = 0.65
+surface_wave.inputs['Detail'].default_value = 1.6
+surface_wave.inputs['Roughness'].default_value = 0.52
+WL.new(wave_axes.outputs['Vector'], surface_wave.inputs['Vector'])
+wave_cover = WN.new('ShaderNodeMath')
+wave_cover.operation = 'MULTIPLY'
+WL.new(reach_profile.outputs[0], wave_cover.inputs[0])
+WL.new(rough_patch.outputs['Fac'], wave_cover.inputs[1])
+surface_slope = WN.new('ShaderNodeBump')
+surface_slope.inputs['Distance'].default_value = 0.015
+WL.new(wave_cover.outputs[0], surface_slope.inputs['Strength'])
+WL.new(surface_wave.outputs['Fac'], surface_slope.inputs['Height'])
+WL.new(wbp.outputs['Normal'], surface_slope.inputs['Normal'])
+WL.new(surface_slope.outputs['Normal'], wb.inputs['Normal'])
 wat.data.materials.append(wm_)
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 31, 4.94)); fog = bpy.context.active_object; fog.name = 'fog'; fog.scale = (CANAL * 2 + 12, 100, 10.12)
 fm = bpy.data.materials.new('fog'); fm.use_nodes = True; FN = fm.node_tree.nodes; FL = fm.node_tree.links
@@ -846,13 +908,13 @@ def split_emit(ob):   # 光群組是掛在物件上的：把發光的面從大�
 for n_ in OBN: split_emit(OB[n_])
 w.lightgroup = 'sky'; so.lightgroup = 'sky'
 # 日出：太陽從水路遠端偏左、很低的角度照過來——右岸的二樓與屋頂、樹梢先亮，霧裡拉出光束；左岸還在影子裡
-sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 1.5)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(float(os.environ.get('SUN_SOFT', 16.0)))
+sun2 = bpy.data.lights.new('sunrise', 'SUN'); sun2.energy = float(os.environ.get('SUNRISE', 2.15)); sun2.color = (1.0, 0.56, 0.3); sun2.angle = math.radians(float(os.environ.get('SUN_SOFT', 3.0)))
 so2 = bpy.data.objects.new('sunrise', sun2); sc.collection.objects.link(so2); so2.lightgroup = 'sun'
 from mathutils import Vector as _V
-_el = math.radians(float(os.environ.get('SUN_EL', 7.5))); _az = math.radians(float(os.environ.get('SUN_AZ', 20.0)))
+_el = math.radians(float(os.environ.get('SUN_EL', 12.0))); _az = math.radians(float(os.environ.get('SUN_AZ', 14.0)))
 so2.rotation_euler = _V((math.sin(_az) * math.cos(_el), -math.cos(_az) * math.cos(_el), -math.sin(_el))).to_track_quat('-Z', 'Y').to_euler()
-# 日出不是只有一道硬光：太陽周圍一大片天空是亮的、暖的，街面和水面靠它整片亮起來
-glow2 = bpy.data.lights.new('sunrise_glow', 'SUN'); glow2.energy = float(os.environ.get('SUNGLOW', 1.6)); glow2.color = (1.0, 0.72, 0.5); glow2.angle = math.radians(70.0)
+# 廣角暖光補回背光側的細節；右岸窗框和欄杆的陰影主要來自低角度直射光。
+glow2 = bpy.data.lights.new('sunrise_glow', 'SUN'); glow2.energy = float(os.environ.get('SUNGLOW', 0.65)); glow2.color = (1.0, 0.72, 0.5); glow2.angle = math.radians(70.0)
 sg2 = bpy.data.objects.new('sunrise_glow', glow2); sc.collection.objects.link(sg2); sg2.lightgroup = 'sun'
 _el2 = math.radians(32.0)
 sg2.rotation_euler = _V((math.sin(_az) * math.cos(_el2), -math.cos(_az) * math.cos(_el2), -math.sin(_el2))).to_track_quat('-Z', 'Y').to_euler()
@@ -908,7 +970,8 @@ layer_stations = {
 }
 EXPO = float(os.environ.get('EXPOSURE', 0)) or meta.get('exposure', 0)
 # 鏡頭在自己船上的位置：船的中線在鏡頭右邊幾公尺（坐得靠左舷，才看得到左舷外提燈落在水裡的倒影）、船身原點在鏡頭前方幾公尺
-SEAT_X = float(os.environ.get('PROW_OFFX_PORT' if PORT else 'PROW_OFFX', lerp(.38, .30, PORT))); SEAT_Z = float(os.environ.get('PROW_OFFZ', 1.1))
+SEAT_X = float(os.environ.get('PROW_OFFX_PORT' if PORT else 'PROW_OFFX', lerp(.38, .22, PORT)))
+SEAT_Z = float(os.environ.get('PROW_OFFZ_PORT' if PORT else 'PROW_OFFZ', lerp(1.1, .2, PORT)))   # 直式畫面：人站得靠近船頭，只看到艏尖那一小段（約畫面高度的兩成）
 for name in WANT:
     right_view = name.endswith('-right12')
     base_name = name.removesuffix('-right12')
@@ -1001,7 +1064,7 @@ for name in WANT:
     if PROW:   # 去背、裁到船頭的範圍
         ys, xs = np.where(al > 0.004); x0_, x1_, y0_, y1_ = max(xs.min() - 4, 0), min(xs.max() + 5, RW), max(ys.min() - 4, 0), RH
         if REAL_PROW_CAM:   # 各站用同一個固定的裁切框：五個位置的光層才能排進同一張圖、在站與站之間直接內插
-            fx0, fy0, fx1 = (0.0, 0.50, 1.0) if PORT else (0.24, 0.40, 0.98)
+            fx0, fy0, fx1 = [float(v) for v in os.environ['PROW_CROP'].split(',')] if os.environ.get('PROW_CROP') else (0.0, 0.50, 1.0) if PORT else (0.24, 0.40, 0.98)
             x0_, x1_, y0_, y1_ = int(fx0 * RW) // 2 * 2, int(fx1 * RW) // 2 * 2, int(fy0 * RH) // 2 * 2, RH
         Image.fromarray(np.dstack([c8, (np.clip(al, 0, 1) * 255 + 0.5).astype(np.uint8)])[y0_:y1_, x0_:x1_]).save(os.path.join(POUT, '%s-prow.png' % DEVICE), optimize=True)
         meta['prow'] = dict(box=[round(x0_ / RW, 5), round(y0_ / RH, 5), round(x1_ / RW, 5), round(y1_ / RH, 5)], tan=round(math.tan(math.radians(s['fov']) / 2) * OV, 5), aspect=round(RW / RH, 5))
@@ -1010,8 +1073,10 @@ for name in WANT:
             bpy.context.view_layer.update()
             lamp_ob = next(o for o in PROW_PARTS if o.lightgroup == 'lan')
             lv_ = [lamp_ob.matrix_world @ v.co for v in lamp_ob.data.vertices]
-            lo_ = Vector((min(v.x for v in lv_), min(v.y for v in lv_), min(v.z for v in lv_))); hi_ = Vector((max(v.x for v in lv_), max(v.y for v in lv_), max(v.z for v in lv_)))
-            lcw = (lo_ + hi_) / 2
+            lp0_ = Vector((PROW_LAMP[0] - PROW_POS[0], -(PROW_LAMP[2] - PROW_POS[2]), PROW_LAMP[1] - PROW_POS[1]))   # 模型座標裡的燈心（x、往前、往上）
+            lcw = PROW_PARTS[0].matrix_world @ lp0_; lo_ = lcw - Vector((0, 0, .112)); hi_ = lcw + Vector((0, 0, .112))
+            bb_ = (Vector((min(v.x for v in lv_), min(v.y for v in lv_), min(v.z for v in lv_))) + Vector((max(v.x for v in lv_), max(v.y for v in lv_), max(v.z for v in lv_)))) / 2
+            print('prow lamp', [round(v, 3) for v in lcw], 'emitter bbox centre', [round(v, 3) for v in bb_])
             pc_, pt_, pb_ = (world_to_camera_view(sc, co, q) for q in (lcw, Vector((lcw.x, lcw.y, hi_.z)), Vector((lcw.x, lcw.y, lo_.z))))
             cu = lambda q: (q.x * RW - x0_) / (x1_ - x0_); cv = lambda q: ((1 - q.y) * RH - y0_) / (y1_ - y0_)
             rel = lcw - PROW_PARTS[0].location; ca, sa = math.cos(-yaw), math.sin(-yaw)
