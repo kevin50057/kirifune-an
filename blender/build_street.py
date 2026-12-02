@@ -3,6 +3,7 @@
 # 座標以 three.js 慣例撰寫（x 右、y 上、z 朝鏡頭），建網格時才轉成 Blender 的 Z-up。
 import bpy, math, random, json, sys, os, time
 import numpy as np
+from hull import LENGTH as BL, section as st, waterline
 
 ATLAS = int(sys.argv[1]) if len(sys.argv) > 1 else 1024
 SPP = int(sys.argv[2]) if len(sys.argv) > 2 else 16
@@ -28,6 +29,8 @@ def piece_end():
     CUR['tone'] = 1.0; CUR['edge'] = False
 P = []          # patches
 GLOWS = []      # [x,y,z,size,gain]
+MOORING_POSTS = []
+PORT_LAMPS = []
 
 # ------------------------------------------------------------------ primitives
 PROW_TONE = 0.9   # 鏡頭自己的船頭壓暗：它是前景的框，不是主角
@@ -97,6 +100,15 @@ def cyl(p0, p1, r, mat, n=6, r1=None, arc=2 * math.pi, e2=None, **k):
     grid(pts, n, 1, mat, arc * r, L, smooth=True, **k)
     if not keep: piece_end()
 
+def mooring_post(bottom, top, radius, top_radius):
+    cyl(bottom, top, radius, 'wood_post', n=10, r1=top_radius)
+    t = -bottom[1] / (top[1] - bottom[1])
+    if 0 <= t <= 1:
+        MOORING_POSTS.append(dict(
+            x=round(float(bottom[0] + t * (top[0] - bottom[0])), 5),
+            z=round(float(bottom[2] + t * (top[2] - bottom[2])), 5),
+            radius=round(radius + t * (top_radius - radius), 5)))
+
 def ellipsoid(c, rx, ry, mat, nu=8, nv=5, trunc=None, **k):
     pts = []; pm = trunc or math.pi / 2; ry = ry / math.sin(pm)   # trunc：上下截掉（提燈的口），高度仍是 ±ry
     for j in range(nv + 1):
@@ -105,6 +117,24 @@ def ellipsoid(c, rx, ry, mat, nu=8, nv=5, trunc=None, **k):
             th = -2 * math.pi * i / nu
             pts.append((c[0] + rx * math.cos(ph) * math.cos(th), c[1] + ry * math.sin(ph), c[2] + rx * math.cos(ph) * math.sin(th)))
     grid(pts, nu, nv, mat, 2 * math.pi * rx, math.pi * ry, smooth=True, **k)
+
+def ribbed_lantern(center, radius, half_height, ribs, phase, mat, **surface):
+    """Paper held away from the candle by bamboo hoops; worn paper sags between them."""
+    points = []
+    around, rows = 28, ribs * 3
+    for j in range(rows + 1):
+        v = j / rows
+        belly = math.sin(math.pi * v)
+        shoulder = 0.40 + 0.60 * max(0, belly) ** 0.60
+        for i in range(around + 1):
+            angle = -math.tau * i / around
+            twist = 0.11 * math.sin(angle + phase + v * 2.1) * belly
+            rib = 1 - 0.037 * (0.5 - 0.5 * math.cos(math.tau * (ribs * v + twist)))
+            dent = 1 - 0.045 * belly * max(0, math.cos(angle - phase)) ** 4
+            r = radius * shoulder * rib * dent
+            points.append((center[0] + r * math.cos(angle), center[1] + (2 * v - 1) * half_height,
+                           center[2] + r * math.sin(angle)))
+    grid(points, around, rows, mat, math.tau * radius, 2 * half_height, smooth=True, **surface)
 
 # facade-local helpers: d = 往運河方向凸出的距離，l = 沿街方向
 def fquad(s, zc, d, ya, yb, la, lb, mat, **k):
@@ -611,7 +641,7 @@ def street():
     GLOWS.append([lx_, Y0 + 0.6, lz_, 1.5, 0.4])
     # 繫船樁（鐵箍、繩圈）與纜繩
     px_, pz_ = 2.36, -0.95
-    cyl((px_, -0.1, pz_), (px_ + 0.03, 1.32, pz_), 0.047, 'wood_post', n=10, r1=0.042)
+    mooring_post((px_, -0.1, pz_), (px_ + 0.03, 1.32, pz_), 0.047, 0.042)
     ellipsoid((px_ + 0.03, 1.32, pz_), 0.042, 0.025, 'wood_post', nu=10, nv=3)
     for yy in (1.22, 0.42): cyl((px_ + 0.025, yy, pz_), (px_ + 0.026, yy + 0.035, pz_), 0.063, 'copper', n=10, dens=0.6)
     for yy in (1.02, 1.055, 1.09): cyl((px_ + 0.02, yy, pz_), (px_ + 0.021, yy + 0.03, pz_), 0.058, 'rope', n=10, dens=0.6)
@@ -748,15 +778,6 @@ def canal_end():
 
 # ------------------------------------------------------------------ boat (獨立物件，原點在船位)
 # 和船（屋形）：平底、硬稜線、兩列外板搭接、船梁貫穿外板、尖艏立板、平艉板
-BL = 6.6
-def st(t):
-    fb = 1 - max(0.0, (-0.3 - t) / 0.7) ** 1.7
-    fs = 1 - 0.28 * max(0.0, (t - 0.45) / 0.55) ** 2
-    bot = 0.37 * fb * fs
-    wid = 0.03 + 0.60 * (1 - max(0.0, (-0.25 - t) / 0.75) ** 2.2) * (1 - 0.2 * max(0.0, (t - 0.45) / 0.55) ** 2)
-    k = -0.10 + 0.55 * max(0.0, (-0.35 - t) / 0.65) ** 2.0 + 0.14 * max(0.0, (t - 0.35) / 0.65) ** 2
-    h = 0.38 + 0.50 * max(0.0, (-0.2 - t) / 0.8) ** 2.2 + 0.16 * max(0.0, (t - 0.3) / 0.7) ** 2
-    return bot, wid, k, h
 def sheer(t): return st(t)[3]
 def bw(p):  # 船體座標 → 世界（含船身偏航）
     c, s = math.cos(BOAT_YAW), math.sin(BOAT_YAW)
@@ -933,12 +954,47 @@ def boat():
     # 提燈：簷下各三盞小燈，艏側一盞大燈
     lamps = []
     for sd in (-1, 1):
-        for zz in (zA + 0.12, zM, zB - 0.12):
-            c = bw((sd * 0.655, ye - 0.3, zz))
-            ellipsoid(c, 0.085, 0.12, 'glow_boat', nu=24, nv=10, trunc=1.12, dens=1.6, emis=dict(kind='chochin', seed=R.random(), gain=RX.uniform(0.6, 1.0), plain=True))
-            for dy in (0.118, -0.118): cyl((c[0], c[1] + dy - 0.011, c[2]), (c[0], c[1] + dy + 0.011, c[2]), 0.041, 'iron', n=14, dens=0.6)
-            cyl((c[0], c[1] + 0.125, c[2]), bw((sd * 0.655, ye - 0.06, zz)), 0.005, 'iron', n=3, dens=0.4)
-            lamps.append((c, 0.55, 0.45 if sd < 0 else 0.25))
+        for i, zz in enumerate((zA + 0.12, zM, zB - 0.12)):
+            seed, gain = R.random(), RX.uniform(0.6, 1.0)
+            radius, height, drop, ribs = (
+                (0.075, 0.143, 0.33, 15), (0.088, 0.105, 0.24, 10),
+                (0.084, 0.125, 0.30, 13))[i if sd < 0 else (i + 1) % 3]
+            cream = i == 2 and sd < 0
+            if cream:
+                # A low boarding light on a bent iron arm, fastened to the stern gunwale.
+                zz = 0.81 * H2
+                c = bw((-0.95, 0.53, zz))
+                gain *= 0.66
+                post_x = -st(0.81)[1] + 0.026
+                rail_y = sheer(0.81)
+                tip = bw((-0.95, 0.53 + height + 0.093, zz))
+                arm = [bw((post_x, rail_y - 0.035, zz)), bw((post_x, 0.53 + height + 0.118, zz)),
+                       bw((post_x - 0.027, 0.53 + height + 0.155, zz)), bw((-0.924, 0.53 + height + 0.136, zz)), tip]
+                saved_random, saved_detail = R.getstate(), RX.getstate()
+                for start, end in zip(arm, arm[1:]):
+                    cyl(start, end, 0.012, 'iron', n=8)
+                for dy in (-0.03, 0.02):
+                    cyl(bw((post_x, rail_y + dy, zz)), bw((post_x, rail_y + dy + 0.015, zz)), 0.021, 'copper', n=10)
+                R.setstate(saved_random)
+                RX.setstate(saved_detail)
+            else:
+                c = bw((sd * 0.655, ye - drop, zz))
+                tip = bw((sd * 0.655, ye - 0.06, zz))
+            unlit = i == 1 and sd > 0
+            emission = dict(kind='chochin_cream' if cream else 'chochin', seed=seed, gain=gain,
+                            ribs=ribs, u0=0.56, plain=not cream, text='舟' if cream else None)
+            if unlit:
+                ribbed_lantern(c, radius, height, ribs, seed * math.tau, mat='lantern_off',
+                               dens=1.6, mark=dict(kind='ribs',seed=seed))
+            else:
+                ribbed_lantern(c, radius, height, ribs, seed * math.tau, mat='glow_boat',
+                               dens=1.6, emis=emission)
+            for dy in (-height, height):
+                cyl((c[0], c[1]+dy-0.008, c[2]), (c[0], c[1]+dy+0.008, c[2]), radius*0.43, 'iron', n=18)
+            cyl((c[0], c[1]+height+0.008, c[2]), tip, 0.004, 'iron', n=5)
+            if not unlit:
+                lamps.append((c, 0.55, 0.45 if sd < 0 else 0.25))
+                if sd < 0: PORT_LAMPS.append([*(round(float(v), 5) for v in c), radius])
     # 船頭的燈：立在艏甲板的燈柱上，和簷下的小燈分開
     zs_ = -0.74 * H2; ys_ = sheer(-0.74) - 0.05
     bar(bw((0, ys_, zs_)), bw((0, 1.36, zs_)), 0.04, 0.04, 'boat_rail', caps='1')
@@ -994,12 +1050,23 @@ def boat():
     # 繫船的木樁：立在船身外側的水裡，纜繩從船梁繞過來——從鏡頭這一側看得到船是綁著的
     pl = bw((-0.86, 0.0, 0.5 * H2)); OBJ[0] = 'street'; ZONE[0] = 1.3
     CUR['tone'] = 0.8
-    cyl((pl[0], -0.3, pl[2]), (pl[0] + 0.04, 1.25, pl[2] + 0.03), 0.07, 'wood_post', n=10, r1=0.058)
+    mooring_post((pl[0], -0.3, pl[2]), (pl[0] + 0.04, 1.25, pl[2] + 0.03), 0.07, 0.058)
     ellipsoid((pl[0] + 0.04, 1.25, pl[2] + 0.03), 0.058, 0.03, 'wood_post', nu=10, nv=3)
     piece_end()
     for dz_ in (-0.02, 0.02): bar(bw((-(st(0.58)[1] + 0.07), sheer(0.58) - 0.05 + dz_, 0.58 * H2 - 0.05)), bw((-(st(0.58)[1] + 0.07), sheer(0.58) - 0.05 + dz_, 0.58 * H2 + 0.05)), 0.03, 0.03, 'rope_pale', dens=0.6)
-    for yy in (0.86, 0.895, 0.93, 0.965): cyl((pl[0] + 0.028, yy, pl[2] + 0.02), (pl[0] + 0.029, yy + 0.032, pl[2] + 0.021), 0.079, 'rope_pale', n=10, dens=0.7)
-    a = bw((-(st(0.58)[1] + 0.07), sheer(0.58) - 0.05, 0.58 * H2)); b = np.array((pl[0] + 0.05, 0.93, pl[2] + 0.07)); prev = None
+    # A single line rises around the weathered post, then leaves tangentially for the boat.
+    previous = None
+    for i in range(69):
+        u = i / 68
+        a_turn = 0.9 + math.tau * 3.4 * (u - 1.0)
+        y_turn = 0.85 + 0.109 * u + 0.005 * math.sin(a_turn + 0.4)
+        point = np.array((pl[0]+0.031+0.073*math.cos(a_turn), y_turn,
+                          pl[2]+0.023+0.073*math.sin(a_turn)))
+        if previous is not None: cyl(previous, point, 0.013, 'rope_pale', n=7, dens=0.9)
+        previous = point
+    a = bw((-(st(0.58)[1] + 0.07), sheer(0.58) - 0.05, 0.58 * H2))
+    b = previous
+    prev = None
     for i in range(11):
         t = i / 10; q = a * (1 - t) + b * t; q[1] -= 0.12 * math.sin(math.pi * t)
         if prev is not None: cyl(prev, q, 0.02, 'rope_pale', n=6, dens=0.9)
@@ -1029,7 +1096,28 @@ def prow():
         cap_o = [(q[0] + sd * 0.022, q[1] + 0.012, q[2]) for q in shr]; cap_i = [(q[0] - sd * 0.02, q[1] + 0.012, q[2]) for q in ish]
         strip(cap_o, cap_i, sd, 'boat_cap', 0.08, flip=True); strip(cap_o, shr, sd, 'boat_cap', 0.03, dens=0.6)
     b0, w0, k0, h0 = st(-1.0)
-    bar(pw((0, k0 - 0.1, -H2 + 0.07)), pw((0, h0 + 0.24, -H2 - 0.1)), 0.07, 0.13, 'boat_rail', up=(0, 0, 1))
+    # Worn arrises and a sloping end-grain cut catch different parts of the sky.
+    foot = pw((0, k0 - 0.1, -H2 + 0.07))
+    head = pw((0, h0 + 0.24, -H2 - 0.1))
+    axis = head - foot
+    length = np.linalg.norm(axis)
+    axis /= length
+    across = np.array((1.0, 0.0, 0.0))
+    fore = np.cross(across, axis)
+    def section(center, width, depth, chamfer, slope=0):
+        outline = [(width-chamfer,depth),(width,depth-chamfer),(width,-depth+chamfer),(width-chamfer,-depth),(-width+chamfer,-depth),(-width,-depth+chamfer),(-width,depth-chamfer),(-width+chamfer,depth)]
+        return [center+across*x+fore*z+axis*(slope*z) for x,z in outline]
+    root = section(foot, .036, .065, .008)
+    shoulder = section(head-axis*.010, .034, .061, .009, .10)
+    crown = section(head, .028, .055, .007, .10)
+    piece('boat_rail')
+    for low, high in ((root, shoulder), (shoulder, crown)):
+        for i in range(8):
+            j = (i+1)%8
+            quad(low[i],low[j],high[j],high[i],'boat_rail')
+    for i in range(0,8,2):
+        quad(head,crown[i],crown[(i+1)%8],crown[(i+2)%8],'boat_rail')
+    piece_end()
     pa, pb = [], []
     for i in range(7):   # 艏甲板底下的暗面
         t = -1.0 + 0.34 * i / 6; b_, w_, k_, h_ = st(t); x = max(w_ - 0.05, 0.0)
@@ -1061,7 +1149,24 @@ def prow():
         t = i / 6; q = a * (1 - t) + b * t; q[1] += 0.03 * math.sin(math.pi * t)
         if prev is not None: cyl(pw(prev), pw(q), 0.0115, 'rope', n=5, dens=0.6)
         prev = q
-    for dy in (0.0, 0.024, 0.048): cyl(pw((0.0, h0 + 0.0 + dy, -H2 - 0.05)), pw((0.0, h0 + 0.022 + dy, -H2 - 0.054)), 0.066, 'rope', n=8, dens=0.6)
+    # Three turns of one line follow the four faces of the post.
+    rope_radius = .009
+    first = pw((0, h0 + .012, -H2 - .05))
+    base = foot + axis*np.dot(first-foot,axis)
+    wrap = []
+    half_w, half_d, corner = .035+rope_radius, .063+rope_radius, .017
+    for turn in range(3):
+        for side in range(4):
+            sign_x = (1,-1,-1,1)[side]
+            sign_z = (1,1,-1,-1)[side]
+            for step in range(5):
+                angle = (side + step/4)*math.pi/2
+                x = sign_x*(half_w-corner) + corner*math.cos(angle)
+                z = sign_z*(half_d-corner) + corner*math.sin(angle)
+                height = (turn+(side+step/4)/4)*.021
+                wrap.append(base + across*x + fore*z + axis*height)
+    for a_, b_ in zip(wrap,wrap[1:]):
+        cyl(a_,b_,rope_radius,'rope',n=8,dens=.7)
     # 擱在舷邊的槳：圓桿接一片扁平的槳葉
     o0, o1, o2 = np.array((0.32, sheer(-0.3) + 0.035, tb * H2)), np.array((0.27, sheer(-0.72) + 0.03, -0.72 * H2)), np.array((0.17, sheer(-0.95) + 0.06, -0.97 * H2))
     cyl(pw(o0), pw(o1), 0.02, 'oar', n=8)
@@ -1595,7 +1700,14 @@ def paint(p):
         f = f * (0.9 + 0.1 * np.cos((uu - u0) * 2 * math.pi))                              # 燭火不在正中，一側略亮
         f = f[..., None]
         col = np.where(f > 0.6, mid + (core - mid) * (f - 0.6) / 0.4, edge + (mid - edge) * f / 0.6)
-        col = col * (0.8 + 0.2 * np.cos(vv * math.pi * 22)) [..., None]                    # 骨圈
+        if 'ribs' in e:
+            phase = e['seed'] * math.tau
+            bend = 0.11 * np.sin(-math.tau * uu + phase + vv * 2.1) * np.sin(math.pi * vv)
+            hoop = (0.5 + 0.5 * np.cos(math.tau * (vv * e['ribs'] + bend))) ** 4
+            fibres = 0.035 * np.sin(uu * math.tau * 13 + 1.2 * np.sin(vv * 11 + phase))
+            col *= (1 - 0.31 * hoop + fibres)[..., None]
+        else:
+            col *= (0.8 + 0.2 * np.cos(vv * math.pi * 22))[..., None]
         seam = np.minimum((uu * 6 + u0 * 6) % 1.0, 1 - (uu * 6 + u0 * 6) % 1.0)
         col = col * (1 - 0.08 * sstep(0.05, 0.015, seam))[..., None]                        # 紙的接縫
         tw_, th_ = int(w * 0.2), int(h * 0.5); tm = text_mask(e.get('text'), tw_, th_) if not e.get('plain') else None

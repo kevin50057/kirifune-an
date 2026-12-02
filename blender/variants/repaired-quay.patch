@@ -1,0 +1,19 @@
+--- a/blender/render_plates.py
++++ b/blender/render_plates.py
+@@ -398,7 +398,15 @@
+         me.loops.add(quads.size); me.loops.foreach_set('vertex_index', quads.ravel()); me.polygons.add(len(quads))
+         me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
+         me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool)); me.update(calc_edges=True)
+-        lv = quads.ravel(); det = np.stack([(U * (za - zb) + off).ravel(), (y - yb + 0.37).ravel()], -1).astype(np.float32)
++        along = U * (za - zb)
++        u = along + off
++        v = y - yb + 0.37
++        # A single repaired bay uses differently sized masonry from the same stone.
++        # Sample both real relief and photography from the same patch and slight bedding slope.
++        if s_ == -1 and abs(za - 3.0) < 0.02:
++            u = off + along * 1.13
++            v = v * 1.20 + 0.91 + 0.024 * along
++        lv = quads.ravel(); det = np.stack([u.ravel(), v.ravel()], -1).astype(np.float32)
+         l0 = me.uv_layers.new(name='UVMap'); l0.data.foreach_set('uv', np.full(len(lv) * 2, 1.0 / EA, dtype=np.float32))
+         l1 = me.uv_layers.new(name='det'); l1.data.foreach_set('uv', det[lv].ravel())
+         l2 = me.uv_layers.new(name='disp'); l2.data.foreach_set('uv', (det[lv] / SZ).ravel())

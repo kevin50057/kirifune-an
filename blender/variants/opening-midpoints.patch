@@ -1,0 +1,11 @@
+--- a/blender/render_plates.py
++++ b/blender/render_plates.py
+@@ -596,6 +596,8 @@
+                 (first['focus'] + second['focus']) / 2)
+ 
+ STN['a0'] = approach_view(STN['hero'], STN['a1'])
++STN['a00'] = approach_view(STN['hero'], STN['a0'])
++STN['a75'] = approach_view(STN['a00'], STN['a0'])
+ for i_, b_ in enumerate((0, 0.12, 0.29, 0.45, 0.62, 0.81, 1.0)): STN['b%d' % i_] = pose(1, b_, 0)
+ for i_, c_ in enumerate((0.3, 0.5, 0.7, 1.0) if PORT else (0.5, 1.0)): STN['c%d' % (i_ + 1)] = pose(1, 1, c_)
+ STN['prow'] = pose(1, 0.45, 0)   # 鏡頭自己的船頭：單獨一張去背圖，網頁端貼在畫面下緣

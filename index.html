@@ -5,8 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>霧舟庵 Kirifune-an｜京都石渠畔的旅館</title>
 <meta name="description" content="京都石渠畔的小旅館：十一間臨水的房，每天清晨一班霧裡的船，回來時粥剛好。（示例網站）">
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'">
 <meta name="theme-color" content="#0c0e16">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%230c0e16%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%229%22 fill=%22%23ffae62%22/%3E%3C/svg%3E">
+<link rel="preload" as="image" type="image/webp" media="(max-aspect-ratio: 4/5)" href="assets/plates/m390-hero.webp" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" media="(aspect-ratio > 4/5)" href="assets/plates/desk-hero.webp" fetchpriority="high">
 <link rel="stylesheet" href="src/styles.css">
 <script>
   /* 可替換內容：留空字串時使用頁面內的原創示例 */
@@ -15,37 +18,18 @@
     headline: "",  // 【主標】    例：霧還沒散，船先醒了。
     cta: ""        // 【主要操作】例：預約住一晚
   };
-  document.documentElement.classList.add('js');
 </script>
 </head>
 <body>
 <a class="skip" href="#story">跳到內容</a>
 
+<picture class="canal-poster" aria-hidden="true">
+  <source media="(max-aspect-ratio: 4/5)" type="image/webp" srcset="assets/plates/m390-hero.webp">
+  <source media="(max-aspect-ratio: 4/5)" srcset="assets/plates/m390-hero.jpg">
+  <source type="image/webp" srcset="assets/plates/desk-hero.webp">
+  <img src="assets/plates/desk-hero.jpg" alt="" fetchpriority="high">
+</picture>
 <canvas id="canal" aria-hidden="true"></canvas>
-
-<!-- WebGL 無法使用時的自製分層場景 -->
-<svg class="fallback" aria-hidden="true" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
-  <defs>
-    <linearGradient id="fb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c0e16"/><stop offset=".55" stop-color="#6a5d6d"/><stop offset="1" stop-color="#0c0e16"/></linearGradient>
-    <linearGradient id="fb-ref" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffae62" stop-opacity=".8"/><stop offset="1" stop-color="#ffae62" stop-opacity="0"/></linearGradient>
-  </defs>
-  <rect width="1200" height="800" fill="url(#fb-sky)"/>
-  <polygon points="0,90 520,400 520,440 0,640" fill="#1a151b"/>
-  <polygon points="1200,60 700,400 700,440 1200,660" fill="#1d171d"/>
-  <polygon points="520,440 700,440 1200,660 1200,800 0,800 0,640" fill="#0f111b"/>
-  <g fill="#ffae62">
-    <polygon points="60,330 190,372 190,470 60,470"/><polygon points="250,380 350,404 350,462 250,470"/><polygon points="400,412 460,424 460,452 400,458"/>
-    <polygon points="1130,330 1000,372 1000,470 1130,470"/><polygon points="940,384 850,406 850,462 940,470"/><polygon points="800,414 750,426 750,452 800,458"/>
-  </g>
-  <g fill="url(#fb-ref)">
-    <rect x="70" y="655" width="110" height="120"/><rect x="258" y="590" width="80" height="16"/><rect x="262" y="616" width="70" height="60"/>
-    <rect x="1010" y="660" width="110" height="18"/><rect x="1016" y="690" width="96" height="90"/><rect x="858" y="596" width="74" height="70"/>
-  </g>
-  <path d="M470 610 Q600 650 790 596 L760 640 Q610 668 500 642 Z" fill="#3a2a22"/>
-  <path d="M470 610 Q600 650 790 596" fill="none" stroke="#8a6248" stroke-width="5"/>
-  <circle cx="742" cy="572" r="12" fill="#ffd6a0"/><rect x="740" y="582" width="3" height="28" fill="#8a6248"/>
-  <rect width="1200" height="800" fill="#c4abb8" opacity=".08"/>
-</svg>
 
 <header class="bar" id="bar">
   <a class="brand" href="#top" aria-label="回到頁首">
@@ -53,7 +37,7 @@
     <span class="brand-sub" data-sample-only>Kirifune-an</span>
   </a>
   <nav aria-label="主要導覽">
-    <button class="sound" id="sound" type="button" aria-pressed="false" aria-label="環境聲：關閉中，按下開啟" title="環境聲（水、鳥、遠鐘）">
+    <button class="sound" id="sound" type="button" disabled aria-pressed="false" aria-label="環境聲：關閉中，按下開啟" title="環境聲（水、鳥、遠鐘）">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5H4z" fill="currentColor"/><path class="w1" d="M15 9.2c1 .8 1.5 1.7 1.5 2.8s-.5 2-1.5 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="w2" d="M17.4 6.8c1.7 1.4 2.6 3.1 2.6 5.2s-.9 3.8-2.6 5.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="x" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>
     <a class="nx" href="#story">緣起</a>
@@ -66,14 +50,14 @@
   </nav>
 </header>
 
-<p class="nogl-note">這個瀏覽器沒有啟用 WebGL：現在看到的是靜態畫面。水波、光線滑桿、下雨與拆解需要 WebGL。</p>
-<div class="split" id="split" hidden aria-hidden="true"><span>底圖</span><span>成品</span></div>
 <div class="dock" id="dock" hidden>
   <div class="lab" id="lab" hidden role="group" aria-label="拆解模式">
-    <p class="lab-title">拆解<span>這個畫面是怎麼做出來的</span><button type="button" class="lab-min" id="lab-min" aria-expanded="true" aria-label="收合說明與即時數據"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></p>
+    <div class="lab-heading">
+      <p class="lab-title">拆解<span>這個畫面是怎麼做出來的</span></p>
+      <button type="button" id="lab-details" aria-expanded="true" aria-controls="lab-note hud">收合解說</button>
+    </div>
     <div class="seg" role="radiogroup" aria-label="檢視">
       <button type="button" role="radio" aria-checked="true" data-view="0">成品</button>
-      <button type="button" role="radio" aria-checked="false" data-view="4">底圖</button>
       <button type="button" role="radio" aria-checked="false" data-view="1">深度</button>
       <button type="button" role="radio" aria-checked="false" data-view="2">水面</button>
       <button type="button" role="radio" aria-checked="false" data-view="3">漣漪</button>
@@ -85,36 +69,34 @@
       <button type="button" role="radio" aria-checked="false" data-solo="lan">提燈</button>
       <button type="button" role="radio" aria-checked="false" data-solo="win">紙窗</button>
     </div>
-    <label class="chk"><input type="checkbox" id="lab-wire"><span>疊上深度網格（鏡頭會側移）</span></label>
+    <div class="lab-camera">
+      <label class="chk"><input type="checkbox" id="lab-wire"><span>疊上深度網格</span></label>
+      <button type="button" id="lab-shift" aria-pressed="false" aria-controls="canal">鏡頭右移 12 cm</button>
+    </div>
     <p class="lab-note" id="lab-note" aria-live="polite"></p>
     <dl class="hud" id="hud" aria-label="即時數據">
       <div><dt>幀率</dt><dd id="hud-fps">—</dd></div>
-      <div><dt>每幀</dt><dd id="hud-ms">—</dd></div>
+      <div><dt title="95% 的畫格間隔小於或等於這個時間">幀間隔 P95</dt><dd id="hud-ms">—</dd></div>
       <div><dt>畫布</dt><dd id="hud-res">—</dd></div>
       <div><dt>繪製</dt><dd id="hud-draw">—</dd></div>
       <div><dt>底圖</dt><dd id="hud-st">—</dd></div>
       <div><dt>時段</dt><dd id="hud-tod">—</dd></div>
       <div class="wide"><dt>顯示卡</dt><dd id="hud-gpu">—</dd></div>
-      <div class="wide"><dt>餘裕</dt><dd><button type="button" class="hud-btn" id="hud-stress" aria-pressed="false" title="把畫布的像素放大成兩倍邊長（四倍像素），看這張顯示卡還撐不撐得住；太慢時畫質調節會自己降一級">畫布加壓 ×2</button></dd></div>
     </dl>
   </div>
-  <p class="dock-tip" id="dock-tip" hidden>試試「光線」：把這條水路從深夜拖到日出</p>
   <div class="dock-row">
     <div class="tod" id="tod" hidden>
       <output class="tod-clock" id="tod-clock" for="tod-range">04:43</output>
-      <span class="tod-end" aria-hidden="true">深夜</span>
       <input id="tod-range" type="range" min="0" max="100" step="1" value="35" aria-label="光線時段：從深夜到日出">
-      <span class="tod-end" aria-hidden="true">日出</span>
       <button type="button" class="tod-auto" id="tod-auto" aria-pressed="true" title="跟著捲動：越往前天越亮">自動</button>
     </div>
     <button class="dock-btn" id="tod-btn" type="button" aria-expanded="false" aria-controls="tod" aria-label="調整光線：從深夜到日出" title="光線：從深夜到日出">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5v2.6M4.2 7.2l1.9 1.8M19.8 7.2l-1.9 1.8M2.5 14h2.4M19.1 14h2.4M3 19.5h18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="dock-label">光線</span>
-    </button>
-    <button class="dock-btn" id="rain-btn" type="button" aria-pressed="false" aria-label="下雨：關閉中，按下開始下雨" title="下雨：每一滴都落進水面的漣漪模擬">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5a4.2 4.2 0 0 1 .6-8.3 5.3 5.3 0 0 1 10.2 1.3 3.6 3.6 0 0 1-.6 7H7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 17.5l-1 2.5M13 17.5l-1 2.5M17 17.5l-1 2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="dock-label">下雨</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5v2.6M4.2 7.2l1.9 1.8M19.8 7.2l-1.9 1.8M2.5 14h2.4M19.1 14h2.4M3 19.5h18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span aria-hidden="true">調晨光</span>
     </button>
     <button class="dock-btn" id="lab-btn" type="button" aria-expanded="false" aria-controls="lab" aria-label="拆解模式：看這個畫面怎麼做的" title="拆解模式">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3.5 8 12 12.5 20.5 8 12 3.5zM3.5 12 12 16.5 20.5 12M3.5 16 12 20.5 20.5 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="dock-label">拆解</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3.5 8 12 12.5 20.5 8 12 3.5zM3.5 12 12 16.5 20.5 12M3.5 16 12 20.5 20.5 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span aria-hidden="true">拆解</span>
     </button>
   </div>
 </div>
@@ -122,11 +104,10 @@
 <main id="top">
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-top">
-      <p class="eyebrow">Kyoto Ryokan <span aria-hidden="true">·</span> 石渠畔，十一間房</p>
       <h1 id="hero-title" data-slot="headline">霧還沒散，<br>船先醒了。</h1>
     </div>
     <div class="hero-bottom">
-      <p class="lead">一條石砌水路，兩岸的窗還亮著。每天清晨六點十分，船夫解開纜繩，載住客在霧裡走一小段——回來時，粥剛好。</p>
+      <p class="lead">京都石渠畔，十一間臨水的客房。清晨六點十分，船夫解纜。沿河走一段，回來時朝粥剛好。</p>
       <div class="actions">
         <a class="btn primary" href="#reserve" data-slot="cta">預約住一晚</a>
         <a class="btn ghost" href="#rooms">沿水路看客房 <span aria-hidden="true">↓</span></a>
@@ -165,7 +146,7 @@
         <p class="room-no"><i>01</i> 左岸 · 一樓</p>
         <h3>舟見 <span lang="ja-Latn">Funami</span></h3>
         <p class="room-desc">緣側直接伸到水面上方，坐著就能看見船頭那盞燈。晨舟從這間房的窗下出發。</p>
-        <dl><div><dt>面積</dt><dd>42 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>榻榻米・布團</dd></div></dl>
+        <dl><div><dt>坪數</dt><dd>42 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>榻榻米・布團</dd></div></dl>
         <p class="price"><b>¥52,000</b> ／晚 · 二食付</p>
         <a class="btn line" href="#reserve" data-room="funami">選舟見 <span aria-hidden="true">→</span></a>
       </li>
@@ -174,7 +155,7 @@
         <p class="room-no"><i>02</i> 右岸 · 二樓</p>
         <h3>灯影 <span lang="ja-Latn">Hokage</span></h3>
         <p class="room-desc">一扇圓窗對著對岸的屋簷。入夜後，整條水路的燈都落在這間房的天花板上。</p>
-        <dl><div><dt>面積</dt><dd>36 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>矮床兩張</dd></div></dl>
+        <dl><div><dt>坪數</dt><dd>36 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>矮床兩張</dd></div></dl>
         <p class="price"><b>¥44,000</b> ／晚 · 二食付</p>
         <a class="btn line" href="#reserve" data-room="hokage">選灯影 <span aria-hidden="true">→</span></a>
       </li>
@@ -183,7 +164,7 @@
         <p class="room-no"><i>03</i> 左岸 · 二樓</p>
         <h3>石音 <span lang="ja-Latn">Ishine</span></h3>
         <p class="room-desc">最安靜的一間。窗下是下水的石階，聽得見水碰到石頭的聲音，其餘什麼都沒有。</p>
-        <dl><div><dt>面積</dt><dd>30 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>榻榻米・布團</dd></div></dl>
+        <dl><div><dt>坪數</dt><dd>30 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>榻榻米・布團</dd></div></dl>
         <p class="price"><b>¥38,000</b> ／晚 · 二食付</p>
         <a class="btn line" href="#reserve" data-room="ishine">選石音 <span aria-hidden="true">→</span></a>
       </li>
@@ -192,7 +173,7 @@
         <p class="room-no"><i>04</i> 右岸 · 離屋</p>
         <h3>朝靄 <span lang="ja-Latn">Asamoya</span></h3>
         <p class="room-desc">靠近石橋的獨棟離屋，附檜木內湯。雪見窗只開下半扇，躺著泡湯時視線剛好貼著水面。</p>
-        <dl><div><dt>面積</dt><dd>58 m²</dd></div><div><dt>人數</dt><dd>至多 4 位</dd></div><div><dt>浴室</dt><dd>檜木內湯</dd></div></dl>
+        <dl><div><dt>坪數</dt><dd>58 m²</dd></div><div><dt>人數</dt><dd>至多 4 位</dd></div><div><dt>浴室</dt><dd>檜木內湯</dd></div></dl>
         <p class="price"><b>¥68,000</b> ／晚 · 二食付</p>
         <a class="btn line" href="#reserve" data-room="asamoya">選朝靄 <span aria-hidden="true">→</span></a>
       </li>
@@ -210,7 +191,10 @@
         <li><b>06:30</b><span>回到石階。土鍋的蓋子這時剛好掀開。</span></li>
       </ol>
       <p class="small">一船六位，滿了加開 06:40。雨天照常（船上有簷），強風停駛。</p>
-      <a class="btn line" href="#reserve">預約含晨舟的住宿 <span aria-hidden="true">→</span></a>
+      <div class="boat-actions">
+        <a class="btn line" href="#reserve">預約含晨舟的住宿 <span aria-hidden="true">→</span></a>
+        <a class="boat-photo-link" id="boat-photos-open" href="assets/plates/desk-boat.jpg">看晨舟近照</a>
+      </div>
     </div>
   </section>
 
@@ -323,6 +307,7 @@
       <h2 id="reserve-title">留一個<br>靠水的位置。</h2>
       <p>填好後我們會保留房間 30 分鐘。橋就在前面，過了橋就是玄關。</p>
       <p class="demo-note">這是示例頁面：表單只在你的瀏覽器裡運作，不會送出任何資料。</p>
+      <div id="reserve-tools"></div>
     </div>
 
     <div class="panel">
@@ -338,7 +323,7 @@
         </div>
         <div class="row">
           <div class="field">
-            <label for="f-date">入住日</label>
+            <label for="f-date">入住日 <span class="opt">京都當地</span></label>
             <input id="f-date" name="date" type="date" required aria-describedby="e-date">
             <p class="err" id="e-date" role="alert"></p>
           </div>
@@ -367,7 +352,8 @@
           <textarea id="f-note" name="note" rows="2" placeholder="飲食禁忌、抵達時間、素泊…"></textarea>
         </div>
         <p class="total" id="total" aria-live="polite"></p>
-        <button class="btn primary wide" type="submit" data-slot="cta">預約住一晚</button>
+        <noscript>請開啟 JavaScript 以使用預約示範。</noscript>
+        <button class="btn primary wide" type="submit" disabled data-slot="cta">預約住一晚</button>
       </form>
 
       <div class="done" id="done" hidden tabindex="-1" aria-labelledby="done-title">
@@ -396,6 +382,24 @@
   <p class="fine">示例網站：品牌、沿革、房型、菜單、價格與地址皆為虛構。場景為離線算好的底圖加上 Three.js 即時水面；算圖使用 ambientCG 與 Poly Haven 的 CC0 掃描材質與模型。</p>
 </footer>
 
+<dialog class="boat-photos" id="boat-photos" aria-labelledby="boat-photos-title">
+  <div class="photo-heading">
+    <h2 id="boat-photos-title">晨舟近照</h2>
+    <form method="dialog"><button class="photo-close" aria-label="關閉晨舟近照" autofocus>關閉</button></form>
+  </div>
+  <div class="photo-view">
+    <div class="photo-frame" tabindex="0" role="region" aria-label="晨舟近照，點選照片細節可放大，放大後可捲動"><img alt=""></div>
+    <p class="photo-status" role="status"></p>
+  </div>
+  <div class="photo-tools">
+    <div role="group" aria-label="選擇晨舟近照">
+      <button type="button" data-photo="boat" aria-pressed="true">整艘船</button>
+      <button type="button" data-photo="water" aria-pressed="false">船尾水面</button>
+    </div>
+    <button type="button" id="photo-zoom" aria-pressed="false" disabled>放大</button>
+  </div>
+</dialog>
+<script type="module" src="src/site.js"></script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

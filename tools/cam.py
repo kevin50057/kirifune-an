@@ -6,14 +6,14 @@ URL="http://127.0.0.1:8765/index.html"
 READY='window.__canal && document.querySelector("#canal").classList.contains("ready")'
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
+        b = await p.chromium.launch(channel="chrome", args=ARGS)
         for dev,(w,h,dpr) in {"d":(1440,900,1),"m":(390,844,2)}.items():
             shots=[a for a in sys.argv[1:] if (a.startswith("m:") ) == (dev=="m")]
             if not shots: continue
             ctx=await b.new_context(viewport={"width":w,"height":h},device_scale_factor=dpr, locale="zh-TW"); await ctx.add_init_script("window.CANAL_QUALITY=\"high\""); pg=await ctx.new_page()
             pg.on("pageerror", lambda e: print("PAGEERROR", str(e)[:300]))
             await pg.goto(URL); await pg.wait_for_function(READY,timeout=60000)
-            await pg.wait_for_function("__canal.info().plates >= 11 && __canal.info().time > 4.2", timeout=300000)
+            await pg.wait_for_function("__canal.info().station === 'hero' && __canal.info().time > 4.2", timeout=300000)
             await pg.add_style_tag(content="main,header,footer,.sound,.dock{visibility:hidden!important}")
             for a in shots:
                 f=a[2:].split(":") if a.startswith("m:") else a.split(":")

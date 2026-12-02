@@ -1,0 +1,24 @@
+"""Identify the scene source and artistic overrides used for a camera plate."""
+import hashlib
+from pathlib import Path
+
+
+ART_SETTINGS = (
+    'AUTO', 'BLOOM', 'EATLAS', 'EGAMMA', 'EXPOSURE', 'FOG', 'FOGLOW',
+    'FSTOP', 'HDRI', 'HORIZON', 'JPGQ', 'JPGQL', 'KCAM', 'KLIT',
+    'MODELS', 'MODEL_DIR', 'OVERSCAN', 'SKY', 'SKYROT', 'STONE_TARGET',
+    'SUN', 'SUNRISE', 'SUN_AZ', 'SUN_EL', 'TEX_DIR', 'WALLD', 'WAVE', 'WROUGH',
+)
+
+
+def scene_revision(settings, source=None):
+    source = Path(__file__).resolve().parent if source is None else Path(source)
+    digest = hashlib.sha256()
+    for name in ('build_street.py', 'dress.py', 'hull.py', 'render_plates.py'):
+        digest.update((source / name).read_bytes())
+    if settings.get('PROW_LIGHTS') == '1':
+        digest.update((source / 'prow_lights.py').read_bytes())
+    for key in ART_SETTINGS:
+        if key in settings:
+            digest.update(f'\0{key}={settings[key]}'.encode())
+    return digest.hexdigest()[:20]

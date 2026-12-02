@@ -1,0 +1,63 @@
+--- a/blender/build_street.py
++++ b/blender/build_street.py
+@@ -1172,8 +1172,34 @@
+                 z = sign_z*(half_d-corner) + corner*math.sin(angle)
+                 height = (turn+(side+step/4)/4)*.021
+                 wrap.append(base + across*x + fore*z + axis*height)
+-    for a_, b_ in zip(wrap,wrap[1:]):
+-        cyl(a_,b_,rope_radius,'rope',n=8,dens=.7)
++    # Three laid strands share the original line's centre and outside diameter.
++    # Sample by distance so the pitch continues through both faces and corners.
++    path = np.array(wrap)
++    arc = np.concatenate(([0.], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))))
++    pitch = .054
++    distances = np.linspace(0., arc[-1], 1+int(math.ceil(arc[-1]/(pitch/14))))
++    centers = np.column_stack([np.interp(distances,arc,path[:,i]) for i in range(3)])
++    def unit_rows(rows):
++        return rows / np.linalg.norm(rows, axis=1)[:,None]
++    tangent = unit_rows(np.gradient(centers,axis=0))
++    along_post = unit_rows(axis - (tangent @ axis)[:,None]*tangent)
++    transverse = np.cross(tangent,along_post)
++    for strand in range(3):
++        phase = 2*math.pi*(distances/pitch+strand/3)
++        direction = np.cos(phase)[:,None]*along_post + np.sin(phase)[:,None]*transverse
++        spine = centers + .0041*direction
++        local_t = unit_rows(np.gradient(spine,axis=0))
++        normal = unit_rows(direction - np.sum(direction*local_t,axis=1)[:,None]*local_t)
++        binormal = np.cross(local_t,normal)
++        points=[]
++        for i,center in enumerate(spine):
++            for face in range(9):
++                a=2*math.pi*face/8
++                points.append(center+.0050*(math.cos(a)*normal[i]+math.sin(a)*binormal[i]))
++        for start in range(0,len(spine)-1,120):
++            end=min(start+120,len(spine)-1)
++            grid(points[9*start:9*(end+1)],8,end-start,'rope',2*math.pi*.0050,distances[end]-distances[start],dens=.7,smooth=True)
++
+     # 擱在舷邊的槳：圓桿接一片扁平的槳葉
+     o0, o1, o2 = np.array((0.32, sheer(-0.3) + 0.035, tb * H2)), np.array((0.27, sheer(-0.72) + 0.03, -0.72 * H2)), np.array((0.17, sheer(-0.95) + 0.06, -0.97 * H2))
+     cyl(pw(o0), pw(o1), 0.02, 'oar', n=8)
+--- a/blender/render_plates.py
++++ b/blender/render_plates.py
+@@ -334,6 +334,21 @@
+     bs.inputs['Coat Roughness'].default_value=.13 if rail else .21
+     bs.inputs['Coat IOR'].default_value=1.335
+ assert applied_finish == {'boat_cap','boat_rail'}, applied_finish
++# Natural hemp reflects light along the raised fibres, including at grazing angles.
++for slot in OB['prow'].material_slots:
++    if slot.material and slot.material.name == 'rope':
++        rope = slot.material.copy()
++        rope.name = 'rider_hemp'
++        slot.material = rope
++        bs = next(n for n in rope.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
++        bs.inputs['Base Color'].default_value = (.255,.214,.15,1)
++        bs.inputs['Roughness'].default_value = .83
++        bs.inputs['Sheen Weight'].default_value = .31
++        bs.inputs['Sheen Roughness'].default_value = .68
++        break
++else:
++    raise RuntimeError('The passenger boat has no rope material')
++
+ 
+ 
+ # ---------------------------------------------------------------- 3. 柳葉：真的葉片卡（LeafSet013），一枝一枝掛下來

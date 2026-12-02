@@ -5,11 +5,11 @@ ARGS=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe
 async def main():
     spec=sys.argv[1]; a,b_,c=[float(v) for v in spec.split(",")]
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
+        b = await p.chromium.launch(channel="chrome", args=ARGS)
         ctx=await b.new_context(viewport={"width":1538,"height":744},device_scale_factor=1); pg=await ctx.new_page()
         await pg.goto("http://127.0.0.1:8765/index.html"); await pg.wait_for_function('window.__canal && document.querySelector("#canal").classList.contains("ready")',timeout=60000)
         await pg.add_style_tag(content="main,header,footer,.sound,.dock{visibility:hidden!important}")
-        await pg.wait_for_function("__canal.info().plates >= 6", timeout=120000)
+        await pg.wait_for_function("__canal.info().station === 'hero'", timeout=120000)
         await pg.evaluate("([p])=>{__canal.noSnap=true;let k=0;window.__hold=setInterval(()=>__canal.setProgress({a:p.a,b:p.b+1e-6*(k++%2),c:p.c}),50)}",[{"a":a,"b":b_,"c":c}])
         await pg.wait_for_timeout(7000)
         for n,v in (("A",1),("B",2),("AB",0)):
