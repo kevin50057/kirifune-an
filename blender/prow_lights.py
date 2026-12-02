@@ -9,7 +9,7 @@ from PIL import Image
 def save_prow_lights(output, device, camera, groups, radiance, alpha, crop, exposure):
     left, top, right, bottom = crop
     w, h = right - left, bottom - top
-    scale = min(1, 512 / max(w, h))
+    scale = min(1, int(__import__('os').environ.get('PROW_TILE', 512)) / max(w, h))
     size = (max(1, round(w * scale)), max(1, round(h * scale)))
     weights = alpha[top:bottom, left:right]
 

@@ -178,7 +178,8 @@ PBR = {
     'interior': ('PaintedPlaster011', 1.6, 0, (1.0, 0.92, 0.8), 1.0, 0.5, 0, 0.25),
     'plaster': ('PaintedPlaster011', 1.8, 0, (1.0, 0.98, 0.95), 1.0, 0.8, 0, 0.25), 'ochre': ('PaintedPlaster012', 1.8, 0, (0.95, 0.8, 0.6), 1.0, 0.8, 0, 0.6),
     'paper_dim': ('PaintedPlaster017', 1.2, 0, (0.5, 0.47, 0.42), 1.0, 0.3, 0, 0.4), 'lantern_off': ('PaintedPlaster017', 0.5, 0, (0.75, 0.7, 0.62), 1.0, 0.3, 0, 0.4),
-    'tile': ('RoofingTiles013A', 1.5, 0, (0.85, 0.87, 0.92), 0.8, 1.0, 0, 1.0),
+    'smoked_clay': ('RoofingTiles013A', 2.5, 0, (.32,.32,.31), 1.45, .16, 0, .50),
+    'tile': ('RoofingTiles013A', 1.5, 0, (0.54, 0.56, 0.58), 1.22, .6, 0, .8),
     'stone_block': ('Rock032', 1.3, 0, (0.78, 0.78, 0.8), 1.0, 1.2, 1, 1.0), 'stone_joint': ('Rock031', 1.0, 0, (0.4, 0.44, 0.34), 1.0, 0.5, 1, 1.0),
     'stone_wall': ('japanese_stone_wall', 2.4, 0, (0.82, 0.82, 0.84), 1.0, 1.0, 1, 0.9), 'stone_front': ('stone_wall_04', 2.0, 0, (1.0, 1.0, 1.0), 1.0, 1.0, 1, 0.9),
     'stone_base': ('mossy_cobblestone', 1.6, 0, (0.75, 0.75, 0.75), 1.0, 1.0, 0, 0.8), 'stone_cope': ('Rock002', 0.9, 0, (0.9, 0.9, 0.92), 1.0, 1.0, 0, 1.0),
@@ -238,6 +239,10 @@ def make_pbr():
             hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = sat; L.new(tc.outputs[0], hs.inputs['Color'])
             col = times(times(times(hs.outputs[0], b_val=tint), b_sock=dc.outputs[0]), b_sock=tone.outputs['Color'])
             rgh = N.new('ShaderNodeMath'); rgh.operation = 'MULTIPLY'; rgh.inputs[1].default_value = rmul; rgh.use_clamp = True; L.new(tr.outputs[0], rgh.inputs[0]); rough = rgh.outputs[0]
+            if name == 'smoked_clay':
+                floor_rough = N.new('ShaderNodeMath'); floor_rough.operation = 'MAXIMUM'
+                L.new(rough, floor_rough.inputs[0]); floor_rough.inputs[1].default_value = .7
+                rough = floor_rough.outputs[0]
             if name == 'boat_hull':
                 # A water film covers the lower planks. The timber beneath it
                 # retains its scanned grain and responds to the actual lights.
@@ -902,10 +907,18 @@ layer_stations = {
     if all(os.path.isfile(os.path.join(POUT, record.get('bundle', ''), f'{DEVICE}-{name}-{group}.jpg')) for group in LG)
 }
 EXPO = float(os.environ.get('EXPOSURE', 0)) or meta.get('exposure', 0)
+# 鏡頭在自己船上的位置：船的中線在鏡頭右邊幾公尺（坐得靠左舷，才看得到左舷外提燈落在水裡的倒影）、船身原點在鏡頭前方幾公尺
+SEAT_X = float(os.environ.get('PROW_OFFX_PORT' if PORT else 'PROW_OFFX', lerp(.38, .30, PORT))); SEAT_Z = float(os.environ.get('PROW_OFFZ', 1.1))
 for name in WANT:
     right_view = name.endswith('-right12')
     base_name = name.removesuffix('-right12')
     s = STN[base_name]; t0_ = time.time()
+    REAL_PROW_CAM = base_name == 'prow' and bool(os.environ.get('PROW_AT'))
+    if REAL_PROW_CAM:   # 前景的船：一律用水道直線段那一站（b3）的真實相機和船的相對位置來拍，只把整組搬到取樣的那一站去吃那裡的光。
+        # 各列的輪廓因此完全一樣（站與站之間內插不會出現兩層船板）；網頁端再把提燈釘在它真正的投影位置上，對得上底圖裡的倒影
+        canon_ = STN[os.environ.get('PROW_CANON', 'b3')]; at_ = STN[os.environ['PROW_AT']]
+        mx_, mz_ = at_['pos'][0] - canon_['pos'][0], at_['pos'][2] - canon_['pos'][2]
+        s = dict(canon_, pos=(canon_['pos'][0] + mx_, canon_['pos'][1], canon_['pos'][2] + mz_), tgt=(canon_['tgt'][0] + mx_, canon_['tgt'][1], canon_['tgt'][2] + mz_), pa=1.0)
     if right_view:
         x, y, z = s['pos']
         tx, _, tz = s['tgt']
@@ -916,12 +929,12 @@ for name in WANT:
     cam.lens = 12.0 / (math.tan(math.radians(s['fov']) / 2) * OV); cam.dof.focus_distance = s['focus']; PROW = name == 'prow'
     pr = OB['prow']; yaw = -math.atan2(s['tgt'][0] - s['pos'][0], s['pos'][2] - s['tgt'][2]) * 0.7
     for q_ in PROW_PARTS:
-        if PROW: q_.location = (s['pos'][0] + lerp(.38, .16, PORT), -(s['pos'][2] - lerp(1.1, 1.1, PORT)), -.015 - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
+        if PROW: q_.location = (s['pos'][0] + SEAT_X, -(s['pos'][2] - SEAT_Z), -.015 - (1 - s['pa']) * 1.6); q_.rotation_euler = (0, 0, yaw)   # 鏡頭自己的船頭：放在每一站的實際位置，吃得到岸上的燈
         elif s.get('pa', 0) > .99:
-            q_.location=(s['pos'][0]+lerp(.38,.16,PORT), -(s['pos'][2]-lerp(1.1,1.1,PORT)), -.015)   # 直式畫面：船往鏡頭這邊收一點，船頭落在畫面更下方、佔的面積小
+            q_.location=(s['pos'][0] + SEAT_X, -(s['pos'][2] - SEAT_Z), -.015)   # 直式畫面：船往鏡頭這邊收一點，船頭落在畫面更下方、佔的面積小
             q_.rotation_euler=(0,0,yaw)
         else: q_.location = (0, -40, -30)
-    if PROW and os.environ.get('PROW_AT'):
+    if PROW and os.environ.get('PROW_AT') and not REAL_PROW_CAM:
         from mathutils import Matrix
         sample = STN[os.environ['PROW_AT']]
         pos = sample['pos']; target = sample['tgt']
@@ -987,8 +1000,24 @@ for name in WANT:
     c8 = (np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)
     if PROW:   # 去背、裁到船頭的範圍
         ys, xs = np.where(al > 0.004); x0_, x1_, y0_, y1_ = max(xs.min() - 4, 0), min(xs.max() + 5, RW), max(ys.min() - 4, 0), RH
+        if REAL_PROW_CAM:   # 各站用同一個固定的裁切框：五個位置的光層才能排進同一張圖、在站與站之間直接內插
+            fx0, fy0, fx1 = (0.0, 0.50, 1.0) if PORT else (0.24, 0.40, 0.98)
+            x0_, x1_, y0_, y1_ = int(fx0 * RW) // 2 * 2, int(fx1 * RW) // 2 * 2, int(fy0 * RH) // 2 * 2, RH
         Image.fromarray(np.dstack([c8, (np.clip(al, 0, 1) * 255 + 0.5).astype(np.uint8)])[y0_:y1_, x0_:x1_]).save(os.path.join(POUT, '%s-prow.png' % DEVICE), optimize=True)
         meta['prow'] = dict(box=[round(x0_ / RW, 5), round(y0_ / RH, 5), round(x1_ / RW, 5), round(y1_ / RH, 5)], tan=round(math.tan(math.radians(s['fov']) / 2) * OV, 5), aspect=round(RW / RH, 5))
+        if REAL_PROW_CAM:   # 提燈在這張圖裡的位置、以及它相對於船的位置：網頁端用來把這一層釘在燈真正的投影上
+            from bpy_extras.object_utils import world_to_camera_view
+            bpy.context.view_layer.update()
+            lamp_ob = next(o for o in PROW_PARTS if o.lightgroup == 'lan')
+            lv_ = [lamp_ob.matrix_world @ v.co for v in lamp_ob.data.vertices]
+            lo_ = Vector((min(v.x for v in lv_), min(v.y for v in lv_), min(v.z for v in lv_))); hi_ = Vector((max(v.x for v in lv_), max(v.y for v in lv_), max(v.z for v in lv_)))
+            lcw = (lo_ + hi_) / 2
+            pc_, pt_, pb_ = (world_to_camera_view(sc, co, q) for q in (lcw, Vector((lcw.x, lcw.y, hi_.z)), Vector((lcw.x, lcw.y, lo_.z))))
+            cu = lambda q: (q.x * RW - x0_) / (x1_ - x0_); cv = lambda q: ((1 - q.y) * RH - y0_) / (y1_ - y0_)
+            rel = lcw - PROW_PARTS[0].location; ca, sa = math.cos(-yaw), math.sin(-yaw)
+            lx_, ly_ = rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca   # 船身朝正前方時的位置
+            meta['prow'].update(afloat=True, lamp=[round(cu(pc_), 4), round(cv(pc_), 4), round(abs(cv(pb_) - cv(pt_)) / 2, 4)],
+                                lampLocal=[round(lx_, 4), round(rel.z, 4), round(-ly_, 4)], boatOffset=[round(SEAT_X, 4), -.015, round(-SEAT_Z, 4)])
         if separate_prow_lights:
             from prow_lights import save_prow_lights
             save_prow_lights(POUT, DEVICE, meta['prow'], LG, LAY, al, (x0_, y0_, x1_, y1_), EXPO)

@@ -169,6 +169,7 @@ def roof(s, zc, w, d_e, y_e, Ls, pitch, thick, detail, tiles=True, rafters=True,
     top = eave + nrm * thick / 2
     if tiles and detail:
         n = max(2, round(w / 0.26)); sp = w / n
+        cap_rng = random.Random(f'{s}:{zc:.3f}:{y_e:.3f}')
         for i in range(n):
             l = -w / 2 + sp * (i + 0.5)
             a0 = top + np.array([0, 0, l]); a1 = a0 + up * Ls
@@ -180,12 +181,27 @@ def roof(s, zc, w, d_e, y_e, Ls, pitch, thick, detail, tiles=True, rafters=True,
             else:
                 cyl(a0, a1, 0.058, 'tile', n=4, arc=math.pi, e2=nrm, dens=dens * 0.7)
             # 簷口瓦當
-            quad(*[a0 + v for v in _disc(nrm, s)], 'tile', dens=dens)
+            radius = .057 * cap_rng.uniform(.95, 1.05)
+            lip = a0 - up * cap_rng.uniform(.012, .028)
+            edge = np.array([0., 0., -s * radius])
+            rise = nrm * radius
+            center = lip - nrm * .004
+            ridge = a0 - up * .002
+            for j in range(6):
+                t0, t1 = math.pi * j / 6, math.pi * (j + 1) / 6
+                v0 = edge * math.cos(t0) + rise * math.sin(t0)
+                v1 = edge * math.cos(t1) + rise * math.sin(t1)
+                quad(center + v0, center + v1, ridge + v1, ridge + v0, 'smoked_clay', dens=dens)
+                inner0 = center + .88 * v0 + up * .003
+                inner1 = center + .88 * v1 + up * .003
+                quad(center + v1, center + v0, inner0, inner1, 'smoked_clay', dens=dens)
+                quad(inner1, inner0, center + up * .005 + .10 * v0,
+                     center + up * .005 + .10 * v1, 'smoked_clay', dens=dens)
     if rafters and detail:
         n = max(2, round(w / 0.42)); sp = w / n
         for i in range(n + 1):
             l = -w / 2 + sp * i
-            rc = eave + up * 0.5 - nrm * (thick / 2 + 0.04) + np.array([0, 0, min(max(l, -w / 2 + 0.04), w / 2 - 0.04)])
+            rc = eave + up * 0.58 - nrm * (thick / 2 + 0.035) + np.array([0, 0, min(max(l, -w / 2 + 0.04), w / 2 - 0.04)])
             box(rc, (1.0, 0.08, 0.055), 'wood_h', faces=[mp[f] for f in 'doab'], rz=s * pitch, dens=0.5)
     return top, up, nrm
 
@@ -1192,16 +1208,20 @@ def prow():
     # 船頭掛一盞小提燈：甲板、纜繩、槳都吃得到暖光，前景不再是一塊黑影
     heel = head - axis * .07
     # 竹臂往船頭前方伸出去、壓得比較低：燈離水面近，它在平靜水面的鏡像才會落在畫面裡（原本的位置鏡像掉在畫面下緣之外）
-    offsets = [(0., 0., 0.), (.12, .070, .10), (.25, .115, .24),
-               (.37, .120, .40), (.46, .085, .55), (.53, .020, .675)]
-    cane = [heel - across * span + np.array((0., rise, -forward))
+    # 桌機用兩種畫面的真實船舷遮罩配出來的位置：端點在舷外 0.80m、往前 1.16m，燈心離水 0.22m；根部加粗
+    offsets = [(0., 0., 0.), (.15, .060, .19), (.33, .098, .44),
+               (.51, .110, .70), (.68, .081, .97), (.80, .020, 1.16)]
+    cane_out, cane_fwd = float(os.environ.get('CANE_OUT', 1)), float(os.environ.get('CANE_FWD', 1))   # 試算用：往舷外、往船頭方向伸多少（倍數）
+    cane = [heel - across * span * cane_out + np.array((0., rise, -forward * cane_fwd))
             for span, rise, forward in offsets]
     for i, (start, end) in enumerate(zip(cane, cane[1:])):
-        cyl(start, end, .013 - .0013 * i, 'oar', n=9)
+        cyl(start, end, .020 - .0026 * i, 'bamboo_pole', n=9)
         segment = end - start
         cyl(start + .69 * segment, start + .74 * segment,
-            .014 - .0013 * i, 'oar', n=9)
-    lc = cane[-1] - np.array((0., .48, 0.))
+            .0215 - .0026 * i, 'bamboo_pole', n=9)
+    lc = cane[-1].copy()
+    # The hull origin sits 15 mm below the still water level in these views.
+    lc[1] = PROW_POS[1] + float(os.environ.get('CANE_H', .235))
     cyl(cane[-1], lc + np.array((0., .115, 0.)), .003, 'rope', n=6)
     ribbed_lantern(tuple(lc), 0.068, 0.105, 9, 1.7, mat='glow_prow', dens=1.6, emis=dict(kind='chochin', seed=0.37, gain=0.95, ribs=9, u0=0.56, plain=True))
     for dy in (-0.105, 0.105): cyl((lc[0], lc[1] + dy - 0.006, lc[2]), (lc[0], lc[1] + dy + 0.006, lc[2]), 0.034, 'iron', n=14)
@@ -1223,6 +1243,7 @@ MATS = {
     'door': ('#17110f', '#2a1f1a', (40, 40, 3), 0.3, 'noise', {}),
     'plaster': ('#a79c8e', '#cfc5b6', (2.2, 2.2, 1.2), 0.12, 'noise', {}),
     'ochre': ('#6f5a40', '#9a8260', (2.5, 2.5, 1.4), 0.15, 'noise', {}),
+    'smoked_clay': ('#292927', '#403f3a', (8, 8, 8), .13, 'noise', {}),
     'tile': ('#2b2e36', '#474b55', (9, 9, 9), 0.5, 'tile', {}),
     'stone_wall': ('#3b3d42', '#70737a', (1, 1, 1), 1.6, 'brickwall', dict(scale=1.0, bw=0.58, rh=0.27, mortar=0.02)),
     'stone_front': ('#3f4146', '#6d7077', (1, 1, 1), 1.1, 'brickfront', dict(scale=1.0, bw=0.74, rh=0.31, mortar=0.008)),

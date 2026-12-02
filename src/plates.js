@@ -1422,6 +1422,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     return best;
   }
   const eye = new THREE.Vector3(), lookAt = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const prowLamp = new THREE.Vector3();
   let roll = 0, viewTan = 0.3, holdingRight = false, rightEngaged = false;
   const peek = { x: 0, k: 0, on: false, px: null, shiftMeters: null, inspecting: false };
   function applyCamera() {
@@ -1580,13 +1581,23 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       renderer.clearDepth();
       B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
     }
-    if (SHOW_PROW && sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
+    if (SHOW_PROW && api.prowVisible !== false && sprite.visible && (!shared.uIsolated.value || spriteMat.uniforms.uLayered.value) && set.prowCamera && !dbgCam && prowShow > 0.01 && shared.uView.value < 0.5 && peek.k < 0.02) {   // 鏡頭自己的船頭：一張去背的算圖，釘在畫面下緣
       const pr = set.prowCamera, b = pr.box, sx = pr.tan * pr.aspect / (viewTan * camera.aspect), sy = pr.tan / viewTan;
       const yaw = Math.atan2(lookAt.x - eye.x, eye.z - lookAt.z), yaw0 = Math.atan2(camTgt.x - camPos.x, camPos.z - camTgt.z);
       const afloat = !!pr.afloat;   // 船頭貼圖和各站底圖裡（鏡頭看不到的）那艘船在同一個位置：不能再另外挪，不然燈和它照在水上的光對不起來
       const low = afloat ? 0 : set.p ? 0.13 : 0.05;   // 壓低一點：只露出艏尖，直式畫面尤其不能佔掉正中央
-      const dx = -(yaw - yaw0) * 0.3 / (viewTan * camera.aspect) + (afloat ? 0 : set.p ? 0.16 : 0), dy = -(1 - prowShow) * 1.5 - low + (moving ? Math.sin(time * 0.9) * 0.004 : 0);
+      const dx0 = -(yaw - yaw0) * 0.3 / (viewTan * camera.aspect), dx = dx0 + (afloat ? 0 : set.p ? 0.16 : 0), dy = -(1 - prowShow) * 1.5 - low + (moving ? Math.sin(time * 0.9) * 0.004 : 0);
       spriteMat.uniforms.uRect.value.set((b[0] * 2 - 1) * sx + dx, (1 - b[3] * 2) * sy + dy, (b[2] * 2 - 1) * sx + dx, (1 - b[1] * 2) * sy + dy);
+      if (afloat && pr.lampLocal && pr.lamp) {
+        // 把這一層釘在提燈真正的投影上：船跟著鏡頭走（和各站底圖裡那艘看不見的船同一條算式），
+        // 燈的世界座標用現在這台相機投到畫面，貼圖裡的燈就落在那一點。高度、俯仰、視角、畫面比例怎麼變，燈和水裡的倒影都對得上。
+        const off = pr.boatOffset, L = pr.lampLocal, yb = -yaw0 * 0.7, c = Math.cos(yb), s = Math.sin(yb), ly = -L[2];
+        prowLamp.set(camPos.x + off[0] + L[0] * c - ly * s, off[1] + L[1], camPos.z + off[2] - (L[0] * s + ly * c)).project(camera);
+        const R = spriteMat.uniforms.uRect.value, w0 = R.z - R.x, h0 = R.w - R.y;
+        const x0 = prowLamp.x - pr.lamp[0] * w0, y1 = prowLamp.y + pr.lamp[1] * h0 + dy;
+        R.set(x0, y1 - h0, x0 + w0, y1);
+        api.prowLampNdc = [+prowLamp.x.toFixed(4), +prowLamp.y.toFixed(4)];
+      }
       const poses = set.prowSamples;
       if (poses) {
         let i = 0;

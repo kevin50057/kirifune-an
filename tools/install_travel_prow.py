@@ -9,6 +9,10 @@ from PIL import Image
 from install_plates import LIGHTS, SIZES, replace, serialize_catalog, store_prow_atlas
 
 
+# 直式畫面的前景比底圖寬三成：比較寬的手機（或瀏覽器工具列佔掉高度時）船身兩側才不會露出裁切邊
+SPRITE_SIZES = dict(SIZES, m390=(int(SIZES['m390'][0] * 1.3) // 2 * 2, SIZES['m390'][1]))
+
+
 def stations(dev):
     return ('b0', 'b3', 'b6', 'c2', 'c4') if dev == 'm390' else ('b0', 'b3', 'b6', 'c1', 'c2')
 
@@ -26,7 +30,7 @@ def install_travel_prow(source, target, dev):
         folder = source / dev / name
         metadata = json.loads((folder / f'plates-{dev}.json').read_bytes())
         pose = metadata['prow']
-        if (pose['w'], pose['h']) != SIZES[dev] or pose['spp'] < 96 or not pose.get('sceneRevision') or metadata['layers'] != list(LIGHTS):
+        if (pose['w'], pose['h']) != SPRITE_SIZES[dev] or pose['spp'] < 96 or not pose.get('sceneRevision') or metadata['layers'] != list(LIGHTS):
             raise ValueError(f'{dev}/{name} has an incomplete foreground render')
         measured = json.loads((folder / 'travel-pose.json').read_bytes())
         if measured['station'] != name or abs(measured['z'] - positions[row]) > .001:
@@ -42,9 +46,11 @@ def install_travel_prow(source, target, dev):
             if sheet.mode != 'RGBA' or sheet.width % 2 or sheet.height % 2:
                 raise ValueError(f'Invalid light tiles for {dev}/{name}')
             tile_w, tile_h = sheet.width // 2, sheet.height // 2
+            frame = {key: frame[key] for key in ('box', 'tan', 'aspect')}
             signature = (pose['sceneRevision'], frame, sheet.size, metadata['exposure'])
             if common is None:
                 common = signature
+                anchor = {key: pose[key] for key in ('afloat', 'lamp', 'lampLocal', 'boatOffset') if key in pose}
                 atlas = Image.new('RGBA', (4 * tile_w, len(names) * tile_h))
             if signature != common:
                 raise ValueError(f'Unregistered travel camera, exposure or materials at {dev}/{name}')
@@ -62,7 +68,10 @@ def install_travel_prow(source, target, dev):
             or any(single.get(key) != value for key, value in common[1].items())):
         fallback_path = store_prow_atlas(target, f'{dev}-prow-lights', fallback)
         single = dict(common[1], atlas=fallback_path.as_posix(), sceneRevision=common[0])
-    single['travel'] = dict(common[1], atlas=path.as_posix(), width=atlas.width,
+    for key in ('afloat', 'lamp', 'lampLocal', 'boatOffset'):
+        single.pop(key, None)
+    single.update(anchor)
+    single['travel'] = dict(common[1], **anchor, atlas=path.as_posix(), width=atlas.width,
                             height=atlas.height, positions=positions, sceneRevision=common[0])
     catalog['prowLight'] = single
     replace(manifest_file, json.dumps(catalog, separators=(',', ':')).encode())
