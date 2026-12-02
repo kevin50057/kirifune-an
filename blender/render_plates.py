@@ -556,7 +556,7 @@ def relief(asset):   # 掃描的位移圖讀成陣列，自己在網格頂點上
         return (g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy
     return at
 FIT_TONE = float(os.environ.get('FIT_TONE', 1.35))
-FITTED = os.environ.get('QUAY', 'fitted') == 'fitted'   # 上段：逐塊砌的花崗石（預設）／掃描石牆整面位移
+FITTED = os.environ.get('QUAY', 'scan') == 'fitted'   # 上段：掃描的花崗石牆整面位移（預設）／逐塊砌的多邊形石
 def fitted_quay(name, X, Z, Y, nx, nz):
     """Fit individual quarried stones above the older, wetter foundation."""
     x0, z0 = X[0, 0], Z[0, 0]
@@ -687,6 +687,7 @@ def canal_walls():
         U, Vv = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
         z = za - U * (za - zb); y = yb + Vv * (yt - yb)
         along = U * (za - zb); u = along + off; v = y - yb + 0.37
+        u = u + 0.34 * np.sin(0.41 * u + 1.7 * k) + 0.12 * np.sin(1.13 * u + 0.9 * k)   # 同一張掃描沿牆拉寬擠窄一成多：每一輪石頭寬窄不同，看不出每 1.7 公尺重複
         if s_ == -1 and abs(za - 3.0) < 0.02:   # 修補過的一段：同一種石頭、砌得比較密
             u = off + along * 1.13; v = v * 1.20 + 0.91 + 0.024 * along
         relief_sheet('cwall%d' % k, np.full_like(z, s_ * (CANAL - 0.012)), z, y, -float(s_), 0.0, u, v, s_ > 0)

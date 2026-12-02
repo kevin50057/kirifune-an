@@ -163,7 +163,7 @@ precision highp float;
 uniform sampler2D tSky, tSun, tLan, tWin; uniform vec3 uWSky, uWSun, uWLan, uWWin; uniform float uExpo;
 uniform sampler2D tAtlas, tBeauty;
 uniform vec2 uAtlasInset;
-uniform bool uPreview, uIsolated;
+uniform bool uPreview, uIsolated; uniform float uNightSky;
 varying vec2 vUv;
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 ${LIGHT_COLOR_GLSL}
@@ -178,6 +178,22 @@ void main(){
   } else {
     sky = dec(texture2D(tSky, vUv).rgb); sun = dec(texture2D(tSun, vUv).rgb);
     lan = dec(texture2D(tLan, vUv).rgb); win = dec(texture2D(tWin, vUv).rgb);
+  }
+  if (uNightSky > 0.001 && !uPreview) {
+    // Deep night: the dimmed cloud layer is lifted hard by the exposure, so its 8-bit blotches show.
+    // Average the open sky over a small ring and pull it towards an even dusk gradient; roofs and wires are left alone.
+    float l0 = dot(sky, vec3(0.299, 0.587, 0.114)), open = smoothstep(0.075, 0.13, l0) * uNightSky;
+    if (open > 0.0) {
+      vec3 acc = sky; float wsum = 1.0;
+      for (int i = 0; i < 12; i++) {
+        float a = float(i) * 2.399963, r = 0.006 + 0.0035 * float(i);
+        vec3 t = dec(texture2D(tSky, vUv + r * vec2(cos(a) * 0.62, sin(a))).rgb);
+        float w = smoothstep(0.075, 0.13, dot(t, vec3(0.299, 0.587, 0.114)));
+        acc += t * w; wsum += w;
+      }
+      vec3 soft = acc / wsum, even = vec3(0.176, 0.19, 0.215) * mix(1.08, 0.86, vUv.y);
+      sky = mix(sky, mix(soft, even, 0.45), open);
+    }
   }
   vec3 lamp = lan * uWLan + win * uWWin;
   float lampA = smoothstep(0.25, 1.2, dot(lamp, vec3(0.299, 0.587, 0.114)) * uExpo);
@@ -200,7 +216,7 @@ const TOD_KEYS = [
   { t: FIRST_LIGHT, sky: 1.78, tint: [1.08, 0.99, 0.94], sun: 0.0, lan: 0.87, win: 0.74, expo: 0.87 },
   { t: 0.7, sky: 2.0, tint: [1.11, 0.99, 0.91], sun: 0.9, lan: 0.75, win: 0.6, expo: 0.82 },
   // 日出端：R5 的太陽是順著河道的低角度斜光（角徑 3°），右岸欄杆和二樓有向光面；權重再高整張又會泛白
-  { t: 1.0, sky: 2.1, tint: [1.14, 1.0, 0.9], sun: 1.6, lan: 0.35, win: 0.3, expo: 0.77 },
+  { t: 1.0, sky: 2.1, tint: [1.14, 1.0, 0.9], sun: 1.6, lan: 0.6, win: 0.34, expo: 0.77 },
 ];
 export const TOD_DEFAULT = 0.35;
 const SHOW_PROW = true;    // 船頭貼圖現在有四層光（prowLight），會跟著時段一起重打光
@@ -553,18 +569,24 @@ uniform float uTime, uScale;
 varying float vFade, vFlick, vFog, vSeed, vMir;
 vec3 lanternCenter() {
   float period = mix(70.0, 120.0, aSeed.w);
-  float phase = fract(uTime / period + aSeed.z);
+  float wave = floor(aSeed.z * 3.0) / 3.0 + 0.11 * fract(aSeed.z * 3.0) * fract(aSeed.z * 3.0);   // 三波，各自前密後疏
+  float phase = fract(uTime / period + mix(aSeed.z, wave, 0.7));
   float rise = phase * period * mix(0.38, 0.59, fract(aSeed.w * 7.1));
   bool nearby = aSeed.w < 0.16;
-  vec3 origin = nearby ? vec3(mix(-4.5, 4.8, aSeed.x), 4.5, mix(-44.0, -20.0, aSeed.y))
-                       : vec3(mix(-26.0, 28.0, aSeed.x), 8.0, mix(-135.0, -47.0, aSeed.y));
+  // Lanterns are let go from a few places (a bridge, a temple yard, a riverbank), not sown evenly over the town.
+  float site = floor(aSeed.x * 4.0), sx = fract(aSeed.x * 4.0), sy = fract(aSeed.y * 5.3 + site * 0.37);
+  vec2 yard = site < 0.5 ? vec2(-19.0, -118.0) : site < 1.5 ? vec2(7.0, -74.0) : site < 2.5 ? vec2(24.0, -101.0) : vec2(-8.0, -57.0);
+  vec2 scatter = (vec2(sx, sy) - 0.5) * (site < 1.5 ? vec2(15.0, 24.0) : vec2(22.0, 17.0));
+  // The closest ones come up from the lanes behind the first row of houses, so they clear the roofs already lit.
+  vec3 origin = nearby ? vec3((aSeed.x < 0.08 ? -1.0 : 1.0) * mix(7.5, 13.0, fract(aSeed.x * 12.5)), 5.5, mix(-72.0, -38.0, aSeed.y))
+                       : vec3(yard.x + scatter.x, 8.0, yard.y + scatter.y);
   vec3 drift = vec3(0.08 * rise + sin(uTime * 0.12 + aSeed.z * 30.0) * .32, rise, .045 * rise);
   vec3 p = origin + drift;
   p.y *= aMir;
   float distanceToCamera = length(cameraPosition - p);
   vFog = 1.0 - exp(-distanceToCamera * .010);
   vFade = smoothstep(0.0, .065, phase) * (1.0 - smoothstep(.80, 1., phase))
-        * mix(.63, 1., aSeed.y) * exp(-distanceToCamera * .011);
+        * mix(.38, 1., fract(aSeed.y * 9.7 + aSeed.x * 3.1)) * exp(-distanceToCamera * .011);
   vSeed = aSeed.z; vMir = aMir;
   vFlick = 0.97 + .03 * sin(uTime * 4.3 + aSeed.x * 21.) * sin(uTime * 1.9 + aSeed.y * 13.);
   return p;
@@ -577,7 +599,7 @@ void main(){
   p.y -= .18 * aMir;
   vec4 mv = viewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(uScale * mix(2.1, 3.15, aSeed.x) * (aMir < 0. ? 2.6 : 1.) / max(-mv.z, 1.), 2., 90.);
+  gl_PointSize = clamp(uScale * mix(4.4, 7.4, fract(aSeed.x * 5.3)) * (aMir < 0. ? 1.2 : 1.) / max(-mv.z, 1.), 3., 160.);
 }`;
 const SKYL_FRAG = /* glsl */`
 precision highp float;
@@ -593,11 +615,14 @@ void main(){
     float crests = .5 + .5*sin(q.y*39. + 2.4*sin(q.y*13.+vSeed*7.+uTime*.34) + vSeed*12.);
     light = vec3(.93,.50,.19) * veil * (.08 + .84 * pow(crests,3.));
   } else {
-    float rr = dot(q,q);
+    // The sprite is now about twice as wide: the old glow keeps its size in the middle and a broad,
+    // faint veil of lit mist surrounds it, wider and relatively stronger the farther the lantern is.
+    float rr = dot(q,q) * 4.8;
+    vec3 mistVeil = vec3(.90,.44,.16) * exp(-rr*.62) * (.06 + .21 * vFog);
     vec3 warmAir = vec3(.93,.39,.095) * exp(-rr*5.0) * .34;
     vec3 innerGlow = vec3(1.0,.66,.30) * exp(-rr*23.) * .56;
-    vec3 flame = vec3(1.0,.91,.66) * exp(-rr*190.) * .80;
-    light = (warmAir + innerGlow + flame) * (1.-smoothstep(.72,1.,rr));
+    vec3 flame = vec3(1.0,.91,.66) * exp(-rr*190.) * .80 * (1. - .55 * vFog);
+    light = (mistVeil + warmAir + innerGlow + flame) * (1.-smoothstep(3.2,4.8,rr));
   }
   gl_FragColor = vec4(light*vFade*vFlick*uAlpha,1.);
 }`;
@@ -646,7 +671,7 @@ void main(){
   light *= (.79+.21*vSide+fibers+.044*fold)*(1.-.17*seam);
   vec3 color = vPanel>1.5 ? vec3(1.4,1.19,.74)*vFlick :
                vPanel>.5 ? vec3(.32,.15,.062) : light;
-  color = mix(color,vec3(.48,.41,.38),vFog*.37);
+  color = mix(color,vec3(.50,.36,.27),min(vFog*.62,.8));   // 遠的那些被霧吃掉輪廓，只剩一團暖光
   float alpha = clamp(1.52*vFade*uAlpha,0.,.94);
   gl_FragColor = vec4(color,alpha);
 }`;
@@ -1241,7 +1266,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   /* 分層打光 */
   const relightMat = new THREE.ShaderMaterial({
     vertexShader: FS_TRI, fragmentShader: RELIGHT_FRAG, depthTest: false, depthWrite: false,
-    uniforms: { tSky: { value: null }, tSun: { value: null }, tLan: { value: null }, tWin: { value: null }, tAtlas: { value: null }, tBeauty: { value: null }, uAtlasInset: { value: new THREE.Vector2() }, uPreview: { value: false }, uIsolated: { value: false }, uWSky: { value: new THREE.Vector3() }, uWSun: { value: new THREE.Vector3() }, uWLan: { value: new THREE.Vector3() }, uWWin: { value: new THREE.Vector3() }, uExpo: { value: 1 } },
+    uniforms: { tSky: { value: null }, tSun: { value: null }, tLan: { value: null }, tWin: { value: null }, tAtlas: { value: null }, tBeauty: { value: null }, uAtlasInset: { value: new THREE.Vector2() }, uPreview: { value: false }, uIsolated: { value: false }, uWSky: { value: new THREE.Vector3() }, uWSun: { value: new THREE.Vector3() }, uWLan: { value: new THREE.Vector3() }, uWWin: { value: new THREE.Vector3() }, uExpo: { value: 1 }, uNightSky: { value: 0 } },
   });
   const lowMem = (navigator.deviceMemory || 8) <= 2; let noRelight = false;
   const light = { tod: TOD_DEFAULT, want: TOD_DEFAULT, manual: null, solo: null, key: '', on: false };
@@ -1320,8 +1345,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (s) u.uWSky.value.setScalar(on('sky'));
     else u.uWSky.value.set(...L.tint).multiplyScalar(L.sky);
     u.uWSun.value.setScalar((s === 'sun' ? 1 : L.sun) * on('sun'));
-    u.uWLan.value.setScalar((s === 'lan' ? 1 : L.lan) * on('lan')); u.uWWin.value.setScalar((s === 'win' ? 1 : L.win) * on('win')); u.uExpo.value = ex;
-    light.key = [u.uWSky.value.x, u.uWSky.value.y, u.uWSky.value.z, u.uWSun.value.x, u.uWLan.value.x, u.uWWin.value.x, ex].map((v) => v.toFixed(3)).join();
+    u.uWLan.value.setScalar((s === 'lan' ? 1 : L.lan) * on('lan')); u.uWWin.value.setScalar((s === 'win' ? 1 : L.win) * on('win')); u.uExpo.value = ex; u.uNightSky.value = light.on && !s ? clamp01((0.3 - light.tod) / 0.22) : 0;
+    light.key = [u.uWSky.value.x, u.uWSky.value.y, u.uWSky.value.z, u.uWSun.value.x, u.uWLan.value.x, u.uWWin.value.x, ex, u.uNightSky.value].map((v) => v.toFixed(3)).join();
     // 霧、水面上的天光、船頭：跟著環境光的量與色走（深夜的霧不該自己發亮）
     const amb = Math.min(L.sky * L.expo + 0.25 * L.sun * L.expo, 2.2);
     shared.uAmb.value.set(L.tint[0], L.tint[1], L.tint[2]).multiplyScalar(0.12 + 0.88 * amb);
