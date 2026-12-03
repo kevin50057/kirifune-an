@@ -3,6 +3,7 @@
 // - 每一站附一張距離圖：底圖在這裡攤成有深度的面，站與站之間有視差；水面存的是倒影的距離，倒影跟著岸上的東西走
 // - 水面的漣漪是即時的：流動場固定 128×512 格（與畫面解析度無關），以固定步長推進，拿來扭動底圖裡的倒影
 // - probe() 以 8×8 縮減讀回檢查水面是否連續（有限值、相鄰落差）
+import { createRoomBays } from './room-bays.js';
 import * as THREE from '../vendor/three.module.min.js';
 
 const INK = '#0c0e16';
@@ -1830,8 +1831,10 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     return !holdingRight && side?.active && side.mesh && (!light.on || side.layerTex) ? side : st;
   }
 
+  const roomBays = createRoomBays(() => { if (ready && !moving) render(); });
   function render() {
     if (!ready || !set) return;
+    if (roomBays.active) { roomBays.drawRoom(renderer, camera.aspect); return; }
     if (!set.boatLead && (prog.a > 0.02 || (!set.meta.prowLight && set.stations[0].layerTex))) requestProw(set);
     renderer.info.reset();
     const route = dbgCam ? null : layers();
@@ -1894,6 +1897,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (B && B.mesh && w > 0.001) {
       renderer.clearDepth();
       B.mesh.material.uniforms.uAlpha.value = w; B.mesh.material.uniforms.uFeather.value = atB ? 0 : 1; B.mesh.material.uniforms.uTrust.value = crossing ? 1 : 0; scenes[1].add(B.mesh); renderer.render(scenes[1], camera);
+    }
+    if (!dbgCam && shared.uView.value < .5 && !light.solo) {
+      roomBays.drawStreet(renderer, camera, .32 + .42 * clamp01(light.tod + .25));
     }
     const skA = lanterns.k * (light.on ? clamp01((0.3 - light.tod) / 0.15) : 1);   // 天亮了就看不到了
     if (skA > 0.01 && !dbgCam && shared.uView.value < 0.5 && !light.solo) { skylMat.uniforms.uAlpha.value = skA; skylMat.uniforms.uScale.value = renderer.getDrawingBufferSize(flySize).y / (2 * viewTan); skylMat.uniforms.uTime.value = (moving ? time : 40) - lanterns.t0 + 40; renderer.render(skylScene, camera); }
@@ -2087,6 +2093,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     raf = requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     if (covered || document.hidden || dt <= 0) return;
+    if (roomBays.active) { render(); return; }
     update(dt); render(); govern(dt);
     if (measureFrames) {
       if (lastSample) {
@@ -2143,6 +2150,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   }
 
   const api = {
+    enterRoom(name, video) { roomBays.enter(name, video); render(); },
+    aimRoom(x,y) { roomBays.aim(x,y); if (!moving) render(); },
+    leaveRoom() { roomBays.leave(); render(); },
     pointer, speed: 0, onDrip: null, station: null, blend: 0, leg: 0, noSnap: false,
     setProgress(p) { prog = p; },
     setCovered(v) { if (v !== covered) resetFrameTimes(); covered = v; },

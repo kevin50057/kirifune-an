@@ -52,6 +52,49 @@ async function startCanal() {
 
 const canal = await startCanal();
 window.__canal = canal;
+if (canal && typeof HTMLDialogElement !== 'undefined') {
+  const visit = $('#room-visit');
+  let offsetX=0, offsetY=0, lastPoint=null;
+  for (const element of document.querySelectorAll('[data-room-scene]')) {
+    const button=document.createElement('button');
+    button.type='button'; button.className='visit-room';
+    button.textContent='走到窗邊'; button.setAttribute('aria-label','走到'+element.dataset.roomTitle+'的窗邊');
+    button.setAttribute('aria-haspopup','dialog');
+    element.after(button);
+    button.addEventListener('click', () => {
+      $('#visit-name').textContent=element.dataset.roomTitle;
+      offsetX=offsetY=0; lastPoint=null;
+      visit.dataset.room=element.dataset.roomScene;
+      visit.showModal();
+      document.body.classList.add('visiting-room');
+      document.dispatchEvent(new Event('roomvisit'));
+      canal.enterRoom(visit.dataset.room,element.querySelector('video'));
+    });
+  }
+  const aim=(dx,dy)=>{
+    offsetX=Math.max(-1,Math.min(1,offsetX+dx));offsetY=Math.max(-1,Math.min(1,offsetY+dy));
+    canal.aimRoom(offsetX,offsetY);
+  };
+  visit.addEventListener('pointerdown', e=>{
+    if(e.target.closest('button') || !e.isPrimary) return;
+    lastPoint=[e.clientX,e.clientY];visit.setPointerCapture(e.pointerId);
+  });
+  visit.addEventListener('pointermove',e=>{
+    if (!lastPoint || !e.isPrimary) return;
+    aim((lastPoint[0]-e.clientX)/155,(e.clientY-lastPoint[1])/180);
+    lastPoint=[e.clientX,e.clientY];
+  });
+  visit.addEventListener('lostpointercapture',()=>{lastPoint=null;});
+  canvas.addEventListener('webglcontextlost',()=>{if(visit.open) visit.close();});
+  visit.addEventListener('keydown', e=>{
+    const step={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,.2],ArrowDown:[0,-.2]}[e.key];
+    if(step){e.preventDefault();aim(...step);}
+  });
+  visit.addEventListener('close',()=>{
+    canal.leaveRoom();document.body.classList.remove('visiting-room');
+    document.dispatchEvent(new Event('roomvisit'));
+  });
+}
 
 const dock = $('#dock'), lab = $('#lab'), todBox = $('#tod');
 const dockAnchor = dock.nextElementSibling, reserveTools = $('#reserve-tools');

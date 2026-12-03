@@ -514,3 +514,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   border-inline: 3px solid currentColor;
 }
 .room-scene button:focus-visible { outline-offset: -3px; }
+
+.visit-room { grid-column:1/-1; justify-self:start; min-height:44px; padding:0 .3rem; background:transparent; border:0; border-bottom:1px solid var(--amber); color:var(--amber); font:inherit; cursor:pointer; }
+body.visiting-room { overflow:hidden; }
+body:not(:has(#canal.ready)) .visit-room { display:none; }
+body.visiting-room #canal { z-index:100; }
+#room-visit[open] { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; box-sizing:border-box; margin:0; padding:max(20px,env(safe-area-inset-top)) 5vw max(20px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; justify-content:space-between; background:transparent; border:0; color:var(--cream); touch-action:none; }
+#room-visit::backdrop { background:transparent; }
+.visit-bar { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.visit-bar h2 { margin:0; font-size:clamp(24px,4vw,46px); }
+.visit-bar button { min-height:44px; padding:0 1em; color:var(--cream); border:1px solid currentColor; border-radius:3px; background:#211d19; font:inherit; cursor:pointer; }
+#visit-help { align-self:center; margin:0; padding:.4rem .9rem; background:#191815e6; text-align:center; font-size:.87rem; }
