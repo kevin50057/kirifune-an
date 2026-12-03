@@ -1045,9 +1045,13 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (job) { if (!contextLost) renderer.initTexture(job.texture); job.done(job.texture); }
     if (uploads.length) nextTick(pumpUploads);
   }
-  function warm(texture) {
+  function warm(texture,priority=false) {
     if (!ready || !moving) return Promise.resolve(texture);   // 第一張畫面與靜止模式：不必等
-    return new Promise((done) => { uploads.push({ texture, done }); if (uploads.length === 1 && !uploadsPaused) nextTick(pumpUploads); });
+    return new Promise(done=>{
+      const job={texture,done,priority};
+      if(priority)uploads.unshift(job);else uploads.push(job);
+      if(uploads.length===1&&!uploadsPaused)nextTick(pumpUploads);
+    });
   }
   function auxiliarySize(image) {
     // Edge softness and lamp streaks describe the scene, independent of the master plate resolution.
@@ -1833,6 +1837,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     return !holdingRight && side?.active && side.mesh && (!light.on || side.layerTex) ? side : st;
   }
 
+  const unwarmedRooms=new Set();
   let landingFrame=null,boarding=false,captured=false,inRoomSection=false,captureTime=-Infinity,captureScroll=0;
   function prepareCapture(){
     if(landingFrame && landingFrame.width===canvas.width && landingFrame.height===canvas.height)return;
@@ -1842,12 +1847,19 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     renderer.setRenderTarget(null);
   }
   const roomBays=createRoomBays(texture=>{
-    if(texture&&!contextLost&&!roomBays.active&&!boarding)renderer.initTexture(texture);
+    if(texture&&!contextLost&&!roomBays.active&&!boarding)warm(texture,true);
     if(ready&&!moving)render();
-  });
+  },mobileBudget());
   function render() {
     if (!ready || !set) return;
     if (roomBays.active) { roomBays.drawRoom(renderer, camera.aspect); return; }
+    // Paint over the 2px warm-up draw in the same frame. A tap always
+    // takes precedence over preparing another room further along the canal.
+    if(!boarding && !uploads[0]?.priority && unwarmedRooms.size && landingFrame){
+      const room=unwarmedRooms.values().next().value;
+      unwarmedRooms.delete(room);
+      roomBays.warm(renderer,room,landingFrame);
+    }
     if (!set.boatLead && (prog.a > 0.02 || (!set.meta.prowLight && set.stations[0].layerTex))) requestProw(set);
     renderer.info.reset();
     const route = dbgCam ? null : layers();
@@ -1973,7 +1985,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (rain.k > 0.01 && !dbgCam && shared.uView.value < 0.5) { rainMat.uniforms.uRain.value = rain.k; fsMesh.material = rainMat; renderer.render(fsScene, fsCam); }
     // Copy a recent canal frame on the GPU while the card is visible. The
     // interaction can then freeze the boat without a synchronous canal render.
-    if((boarding&&!captured)||(landingFrame&&inRoomSection&&performance.now()-captureTime>180)){
+    if((boarding&&!captured)||(landingFrame&&inRoomSection&&(Math.abs(scrollY-captureScroll)>16||performance.now()-captureTime>180))){
       renderer.copyFramebufferToTexture(landingFrame.texture);
       captured=true;captureTime=performance.now();captureScroll=scrollY;
     }
@@ -2182,7 +2194,10 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       if(room && !room.warmed && !contextLost && !roomBays.active){
         room.warmed=true;
         renderer.compileAsync(room.interior.scene,camera).then(()=>{
-          if(!roomBays.active&&!boarding&&!contextLost)roomBays.warm(renderer,room,landingFrame);
+          if(!contextLost){
+            unwarmedRooms.add(room);
+            if(!moving&&!boarding&&!roomBays.active)render();
+          }
         }).catch(()=>{room.warmed=false;});
       }
     },
@@ -2190,6 +2205,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       if(visible===inRoomSection)return;
       inRoomSection=visible;
       if(mobileBudget())resize();
+      if(visible)prepareCapture();else captureTime=-Infinity;
     },
     beginBoarding(){
       prepareCapture();

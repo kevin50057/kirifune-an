@@ -47,7 +47,7 @@ function interior(name) {
   return mesh;
 }
 
-export function createRoomBays(redraw) {
+export function createRoomBays(redraw,compact=false) {
   const street = new THREE.Scene(), closeup = new THREE.Scene();
   const lens = new THREE.PerspectiveCamera(36,1,.05,25);
   // Pass through the shade of the eaves, keeping the boat and the timber
@@ -286,7 +286,7 @@ export function createRoomBays(redraw) {
     ensure();const room=rooms.get(name);
     if(!room)return;
     if(room.interior)return room;
-    room.interior=buildInterior(name,texture=>{dirty=true;redraw(texture);});
+    room.interior=buildInterior(name,texture=>{dirty=true;redraw(texture);},compact);
     room.interior.reflection.value=room.poster||null;
     room.interior.scene.visible=false;closeup.add(room.interior.scene);
     const image=new Image();
@@ -295,25 +295,36 @@ export function createRoomBays(redraw) {
     image.src=new URL('../assets/rooms/'+name+'-motion.webp',import.meta.url).href;
     return room;
   }
+  const warmCamera=new THREE.PerspectiveCamera(72,.6,.05,25);
+  warmCamera.position.set(.5,.08,3.25);warmCamera.lookAt(0,0,0);
+  function tinyDraw(renderer,paint){
+    const viewport=renderer.getViewport(new THREE.Vector4());
+    const scissor=renderer.getScissor(new THREE.Vector4());
+    const clipped=renderer.getScissorTest();
+    try{
+      renderer.setViewport(0,0,2,2);renderer.setScissor(0,0,2,2);renderer.setScissorTest(true);
+      paint();
+    }finally{
+      renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(clipped);
+    }
+  }
   return {
     prepare,
     warm(renderer,room,backdrop){
-      // A tiny offscreen draw also uploads geometry and textures. Compiling
-      // a hidden subtree alone leaves that work until the first visible frame.
-      const previous=renderer.getRenderTarget();
-      const target=new THREE.WebGLRenderTarget(4,4);
-      const camera=new THREE.PerspectiveCamera(72,.6,.05,25);
-      camera.position.set(.5,.08,3.25);camera.lookAt(0,0,0);
+      if(room.gpuReady)return;
+      // Use the same output framebuffer as the actual walk. Three.js keys
+      // programs by output colour space, including for custom materials.
       const interior=room.interior.scene;
       try{
-        renderer.setRenderTarget(target);
         interior.visible=room.group.visible=true;
-        room.group.background=backdrop.texture;
-        renderer.render(interior,camera);renderer.render(room.group,camera);
-        turn.photo.value=backdrop.texture;renderer.render(turnScene,turnCamera);
+        closeup.background=turn.photo.value=backdrop.texture;
+        tinyDraw(renderer,()=>{
+          renderer.render(closeup,warmCamera);renderer.render(turnScene,turnCamera);
+        });
+        room.gpuReady=true;
       }finally{
-        interior.visible=room.group.visible=false;room.group.background=null;
-        turn.photo.value=null;renderer.setRenderTarget(previous);target.dispose();
+        interior.visible=room.group.visible=false;
+        closeup.background=turn.photo.value=null;
       }
     },
     drawStreet(renderer,camera,brightness) {
@@ -333,7 +344,7 @@ export function createRoomBays(redraw) {
       selected.group.visible=true;dirty=true;
       selected.animate=Boolean(video);
       selected.origin=performance.now();
-      selected.lastTime=-1;
+      selected.lastTime=-1;selected.warmInterior=false;
     },
     turnToCanal(){
       if(reduced.matches)return Promise.resolve();
@@ -390,7 +401,22 @@ export function createRoomBays(redraw) {
       lens.position.set(x,eyeY,z);
       const viewPan=pan;
       lens.lookAt(x-Math.sin(viewPan)*Math.cos(tilt),eyeY+Math.sin(tilt),z-Math.cos(viewPan)*Math.cos(tilt)); lens.updateProjectionMatrix();
-      renderer.clear();renderer.render(closeup,lens);
+      // The boat quad covers every pixel until the dip starts revealing the
+      // door. Avoid drawing the furnished room under this opaque first pass.
+      if(!selected.gpuReady && !finish && turn.photo.value && turnFraction>.02 && turnFraction<=.48){
+        // A quick tap may beat idle preparation. Spread the two draws across
+        // opaque boat frames, keeping the first visible doorway frame light.
+        if(!selected.warmInterior){
+          tinyDraw(renderer,()=>renderer.render(selected.interior.scene,warmCamera));
+          selected.warmInterior=true;
+        }else{
+          tinyDraw(renderer,()=>renderer.render(closeup,warmCamera));
+          selected.gpuReady=true;
+        }
+      }
+      if(!turn.photo.value||turnFraction>.48){
+        renderer.clear();renderer.render(closeup,lens);
+      }
       if(turn.photo.value && turnFraction<1){
         turn.progress.value=turnFraction;
         renderer.render(turnScene,turnCamera);

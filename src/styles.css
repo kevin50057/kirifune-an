@@ -515,11 +515,23 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 }
 .room-scene button:focus-visible { outline-offset: -3px; }
 
-.visit-room { grid-column:1/-1; justify-self:start; min-height:44px; padding:0 .3rem; background:transparent; border:0; border-bottom:1px solid var(--amber); color:var(--amber); font:inherit; cursor:pointer; }
-body.visiting-room { overflow:hidden; }
+.visit-room { touch-action:manipulation; grid-column:1/-1; justify-self:start; min-height:44px; padding:0 .3rem; background:transparent; border:0; border-bottom:1px solid var(--amber); color:var(--amber); font:inherit; cursor:pointer; }
+/* Touch dragging is captured by the full-viewport dialog. Keep Safari's
+   root scroller and its backing store stable during the boat handoff. */
+@media (hover:hover){body.visiting-room{overflow:hidden}}
+#canal{transform:translateZ(0)}
+.rooms .room.in{will-change:opacity}
 /* Keep the scroll position and card dimensions while WebKit renders the room
    without compositing an entire journey underneath its translucent dialog. */
-body.visiting-room > :not(#canal):not(#room-visit) {visibility:hidden;}
+body.visiting-room > :not(#canal):not(#room-visit){visibility:hidden}
+body.visiting-room .rooms .room.in,body.visiting-room > header{
+  animation:stow-card .14s ease-out both;
+}
+@keyframes stow-card{
+  from{visibility:visible;opacity:1}
+  to{visibility:hidden;opacity:0}
+}
+@media(prefers-reduced-motion:reduce){body.visiting-room .rooms .room.in,body.visiting-room > header{animation:none}}
 body:not(:has(#canal.ready)) .visit-room { display:none; }
 #room-visit { overscroll-behavior:contain; }
 #room-visit[open] { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; box-sizing:border-box; margin:0; padding:max(20px,env(safe-area-inset-top)) 5vw max(20px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; justify-content:space-between; background:transparent; border:0; color:var(--cream); touch-action:none; }
