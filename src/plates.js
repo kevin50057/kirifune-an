@@ -800,6 +800,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   } catch (err) {
     return null;
   }
+  const touchScreen = matchMedia('(pointer: coarse)');
+  const pinned = window.CANAL_QUALITY === 'high';
+  const mobileBudget = () => touchScreen.matches && !pinned;
   const ink = new THREE.Color(INK);
   renderer.setClearColor(ink, 1);
   renderer.toneMapping = THREE.NoToneMapping;
@@ -873,20 +876,39 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     stats.simSteps++;
   }
   // 表面連續性檢查：非有限值或相鄰格落差過大即視為斷裂，清空重來
-  function probe() {
-    if (!simOK) return { ok: true, sim: false };
+  function drawProbe() {
     fsMesh.material = probeMat;
     probeMat.uniforms.tSim.value = simA.texture;
     renderer.setRenderTarget(probeRT); renderer.render(fsScene, fsCam);
-    renderer.readRenderTargetPixels(probeRT, 0, 0, 8, 8, probeBuf);
     renderer.setRenderTarget(null);
+  }
+  function checkProbe(pixels) {
     let mh = 0, ms = 0, bad = 0;
-    for (let i = 0; i < 64; i++) { mh = Math.max(mh, probeBuf[i * 4]); ms = Math.max(ms, probeBuf[i * 4 + 1]); bad = Math.max(bad, probeBuf[i * 4 + 2]); }
+    for (let i = 0; i < 64; i++) { mh = Math.max(mh, pixels[i * 4]); ms = Math.max(ms, pixels[i * 4 + 1]); bad = Math.max(bad, pixels[i * 4 + 2]); }
     const res = { sim: true, maxHeight: +(mh / 255).toFixed(3), maxStep: +(ms / 255 / 2).toFixed(4), finite: bad === 0 };
     res.ok = res.finite && res.maxStep < 0.2 && res.maxHeight < 0.95;
     stats.probes++; stats.lastProbe = res;
     if (!res.ok) { clearSim(); stats.resets++; }
     return res;
+  }
+
+  function probe() {
+    if (!simOK) return { ok: true, sim: false };
+    drawProbe();
+    renderer.readRenderTargetPixels(probeRT, 0, 0, 8, 8, probeBuf);
+    return checkProbe(probeBuf);
+  }
+  const healthPixels = new Uint8Array(probeBuf.length);
+  let healthPending = false, contextGeneration = 0;
+  function monitorWater() {
+    if (healthPending) return;
+    const generation = contextGeneration;
+    healthPending = true;
+    drawProbe();
+    renderer.readRenderTargetPixelsAsync(probeRT, 0, 0, 8, 8, healthPixels)
+      .then(() => { if (!contextLost && generation === contextGeneration) checkProbe(healthPixels); })
+      .catch(() => { /* Retry at the next scheduled check after driver recovery. */ })
+      .finally(() => { healthPending = false; });
   }
 
   /* 底圖：每一站一張圖、一張距離圖、一張水面遮罩 */
@@ -1363,9 +1385,11 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (hero.mesh && hero.hasLayers && !hero.layerTex && renderer.capabilities.isWebGL2 && !lowMem && !noRelight &&
         atOpening) return;
     const next = stations[here + (dest < here ? -1 : 2)];
-    const needed = [stations[here], stations[here + 1], stations[dest], stations[dest + 1]].filter(Boolean);
+    const needed = [stations[here], stations[here + 1]];
+    if (mobileBudget() && next && !atOpening) needed.push(next);
+    needed.push(stations[dest], stations[dest + 1]);
     // Once the first optional view is primed, defer a second one until the visitor moves.
-    if (next && !(atOpening && next.between)) needed.push(next);
+    if (next && !needed.includes(next) && !(atOpening && next.between)) needed.push(next);
     let slots = 2 - stations.filter(st => st.loading).length;
     for (const st of needed) {
       if (slots > 0 && !st.loading && !st.mesh) {
@@ -1389,7 +1413,9 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   function relightTarget(st) {
     if (st.lit) return;
     const img = st.plateTex.image;
-    st.lit = new THREE.WebGLRenderTarget(img.naturalWidth, img.naturalHeight, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    // Composite lighting at the resolution the touch display can actually present.
+    const scale = mobileBudget() ? Math.min(1, Math.max(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight) * 1.08) : 1;
+    st.lit = new THREE.WebGLRenderTarget(Math.max(1, Math.ceil(img.naturalWidth * scale)), Math.max(1, Math.ceil(img.naturalHeight * scale)), { depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     st.lit.texture.colorSpace = THREE.NoColorSpace;
     st.litKey = ''; stats.relitStations++;
   }
@@ -1514,7 +1540,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   // choice stable when the frame-time governor temporarily lowers canvas DPR.
   function needsMaster(dev) {
     const [w, h] = dev === 'desk' ? [1728, 1080] : [864, 1872];
-    const scale = 1.08 * Math.min(2, window.devicePixelRatio || 1);
+    const scale = 1.08 * Math.min(mobileBudget() ? 1.25 : 2, window.devicePixelRatio || 1);
     return 2 * Math.max(w, h) <= renderer.capabilities.maxTextureSize &&
       (canvas.clientWidth * scale > w || canvas.clientHeight * scale > h);
   }
@@ -1926,19 +1952,22 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
 
   /* 更新：全部以 dt 推進 */
   let time = 0, simAcc = 0, nextDrip = 0.6, nextBob = 0, nextWake = 0, probeAt = 2, moving = !reducedMotion, prowShow = 0;
-  function advanceCamera(k) {
+  function advanceCamera(k, dt) {
     const route = set.stations, dest = segmentIndex(route, wantPos.z);
     const a = route[dest], b = route[dest + 1];
     const stop = a.p3.distanceToSquared(wantPos) < b.p3.distanceToSquared(wantPos) ? a : b;
     // An anchor jump may skip most of the canal. Keep displaying a complete
     // view until its destination is ready instead of stretching a distant mesh.
-    if (Math.abs(wantPos.z - camPos.z) > 4.5) {
+    if (!mobileBudget() && Math.abs(wantPos.z - camPos.z) > 4.5) {
       if (!stop.mesh) return;
       camPos.copy(stop.p3); camTgt.copy(stop.t3); camFov = stop.fov;
       return true;
     }
     const resting = time - lastProgAt > 0.22 && !api.noSnap;
-    const z = lerp(camPos.z, resting ? stop.pos[2] : wantPos.z, k);
+    const targetZ = resting ? stop.pos[2] : wantPos.z;
+    const step = (targetZ - camPos.z) * k;
+    // A fast touch fling still travels through the intervening cameras.
+    const z = camPos.z + (mobileBudget() ? Math.max(-5 * dt, Math.min(5 * dt, step)) : step);
     const i = segmentIndex(route, z), from = route[i], to = route[i + 1];
     if (!from.mesh || !to.mesh) return;
     const t = clamp01((from.pos[2] - z) / (from.pos[2] - to.pos[2]));
@@ -1960,7 +1989,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (key !== progKey) { progKey = key; lastProgAt = time; }
     const k = 1 - Math.exp(-dt * 3.0);
     const zBefore = camPos.z;
-    const cut = advanceCamera(k);
+    const cut = advanceCamera(k, dt);
     prowShow = lerp(prowShow, prowA, k);
     rain.k = lerp(rain.k, rain.on ? 1 : 0, 1 - Math.exp(-dt * 0.9)); if (!rain.on && rain.k < 0.004) rain.k = 0;
     lanterns.k = lerp(lanterns.k, lanterns.on ? 1 : 0, 1 - Math.exp(-dt * 0.5)); if (!lanterns.on && lanterns.k < 0.004) lanterns.k = 0;
@@ -1993,7 +2022,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
       let n = 0;
       while (simAcc >= SIM_STEP && n < 4) { stepSim(); simAcc -= SIM_STEP; n++; }
       if (simAcc > SIM_STEP) simAcc = 0; // 掉幀時丟棄積欠，不追趕
-      if (time > probeAt) { probeAt = time + 2; probe(); }
+      if (time > probeAt) { probeAt = time + 2; monitorWater(); }
     }
   }
   function snapCamera() {
@@ -2017,7 +2046,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
 
   /* 尺寸 */
   // 畫質調節：連續量到每幀超過 24 毫秒，就把畫布的像素倍率降一級（2 → 1.75 → … → 0.75）。只降不升，避免來回跳
-  let prCap = 2; const gov = { dts: new Float32Array(45), n: 0, slow: 0 }, pinned = window.CANAL_QUALITY === 'high', quality = { level: 0, pr: 1 };
+  let prCap = 2; const gov = { dts: new Float32Array(45), n: 0, slow: 0 }, quality = { level: 0, pr: 1 };
   function govern(dt) {
     if (pinned || time < 3) return;
     gov.dts[gov.n++] = dt; if (gov.n < 45) return;
@@ -2025,7 +2054,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (mid <= 0.024) { gov.slow = 0; return; }
     // 稍慢：連續兩次才降一級。明顯跟不上（不到每秒三十格）：馬上照差距一次降到位，不讓人卡十幾秒才順
     if (++gov.slow >= (mid > 0.034 ? 1 : 2) && prCap > 0.75) {
-      const now = Math.min(prCap, window.devicePixelRatio || 1), fit = now * Math.sqrt(0.019 / mid);
+      const now = Math.min(prCap, window.devicePixelRatio || 1, mobileBudget() ? 1.25 : 2), fit = now * Math.sqrt(0.019 / mid);
       prCap = Math.max(0.75, Math.min(now - 0.25, Math.max(now - 0.75, fit)));
       quality.level++; gov.slow = 0; resize();
     }
@@ -2033,7 +2062,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   function resize() {
     if (contextLost) return;
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-    const pr = Math.min(window.devicePixelRatio || 1, prCap) * (quality.boost || 1); quality.pr = +pr.toFixed(2);
+    const pr = Math.min(window.devicePixelRatio || 1, prCap, mobileBudget() ? 1.25 : 2) * (quality.boost || 1); quality.pr = +pr.toFixed(2);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -2077,6 +2106,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     contextLost = true;
+    contextGeneration++;
     ready = false;
     cancelAnimationFrame(raf);
     resetFrameTimes();
