@@ -454,3 +454,63 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 }
 /* 手機房卡再窄一點、貼右：左側的船頭提燈不再被卡片切到 */
 @media (max-width: 760px) { .room.left, .room.right { width: min(68vw, 19rem); margin-inline-end: -10px; padding-inline: 10px; } }
+
+.room-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  margin-block: .55rem .35rem;
+  background: var(--ink);
+}
+.room-scene img, .room-scene video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.room-scene video { opacity: 0; }
+.room-scene.has-frame video { opacity: 1; }
+.room-scene button {
+  touch-action: manipulation;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.room-scene button::before, .room-scene button::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+}
+.room-scene button::before {
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.6);
+  background: rgba(15,17,19,.76);
+}
+.room-scene button::after {
+  margin-left: 1px;
+  border-block: 5px solid transparent;
+  border-left: 8px solid currentColor;
+}
+.room-scene.playing button::after {
+  box-sizing: border-box;
+  width: 9px;
+  height: 10px;
+  margin: 0;
+  border: 0;
+  border-inline: 3px solid currentColor;
+}
+.room-scene button:focus-visible { outline-offset: -3px; }
