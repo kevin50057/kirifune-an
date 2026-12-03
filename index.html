@@ -19,7 +19,7 @@
 <link rel="preload" as="fetch" crossorigin media="(aspect-ratio > 4/5)" href="assets/plates/plates-desk.json">
 <link rel="preload" as="fetch" crossorigin media="(aspect-ratio > 4/5)" href="assets/plates/desk-hero-d.png">
 <link rel="preload" as="image" media="(aspect-ratio > 4/5)" href="assets/plates/desk-hero-m.png">
-<link rel="stylesheet" href="src/styles.css">
+<link rel="stylesheet" href="src/styles.css?v=d2c9e6e869">
 <script>
   /* 可替換內容：留空字串時使用頁面內的原創示例 */
   window.SITE = {
@@ -464,7 +464,18 @@
     <button type="button" id="photo-zoom" aria-pressed="false" disabled>放大</button>
   </div>
 </dialog>
+<script type="importmap">
+{
+  "imports": {
+    "./src/plates.js": "./src/plates.js?v=5efda70755",
+    "./src/room-bays.js": "./src/room-bays.js?v=d8e7b12ed2",
+    "./src/room-interiors.js": "./src/room-interiors.js?v=6bb2dc71c5",
+    "./src/room-scenes.js": "./src/room-scenes.js?v=4883297881",
+    "./src/camera-path.js": "./src/camera-path.js?v=9cf1f9a34d"
+  }
+}
+</script>
 <script type="module" src="src/site.js"></script>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=1e46cb1ccb"></script>
 </body>
 </html>

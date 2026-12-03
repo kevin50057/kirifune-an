@@ -18,8 +18,8 @@ export function buildInterior(name,redraw) {
   const wood=[.31,.205,.132], cedar=[.52,.37,.23], paper=[.79,.73,.60], charcoal=[.16,.17,.16];
   const mood={
     funami:{wood:[.37,.26,.17],wall:[.77,.72,.62],glow:[1.02,.99,.95]},
-    hokage:{wood:[.24,.145,.092],wall:[.65,.51,.36],glow:[1.14,.98,.82]},
-    ishine:{wood:[.34,.32,.27],wall:[.68,.71,.63],glow:[.94,1.02,1.00]},
+    hokage:{wood:[.24,.145,.092],wall:[.67,.55,.42],glow:[1.10,1.0,.90]},
+    ishine:{wood:[.34,.32,.27],wall:[.66,.68,.61],glow:[.98,1.0,.97]},
     asamoya:{wood:[.57,.46,.32],wall:[.83,.80,.69],glow:[1.01,1.035,1.035]}
   }[name];
   const axes=[[0,1,2],[2,1,0],[0,2,1]];
@@ -63,7 +63,7 @@ export function buildInterior(name,redraw) {
   if(name==='asamoya'){
     for(let j=0;j<9;j++)for(let i=0;i<10;i++){
       const t=((i*13+j*7)%5)*.012;
-      box(-2.62+i*.582,floor+.012,.27+j*.603,.576,.024,.598,[.34+t,.34+t,.31+t],7);
+      box(-2.62+i*.582,floor+.012,.27+j*.603,.576,.024,.598,[.37+t,.38+t,.35+t],8);
     }
     for(let j=0;j<20;j++)box(-2.82,-.95,.12+j*.266,.075,.88,.259,cedar,1);
     box(-2.79,-.49,2.64,.13,.075,5.4,mood.wood,1);
@@ -89,28 +89,33 @@ export function buildInterior(name,redraw) {
   }
   lantern(2.13,1.05);
   if(name==='asamoya') {
-    box(-1.48,floor+.27,2.4,1.62,.56,2.42,cedar,1,true);
-    box(-1.48,floor+.56,2.4,1.40,.035,2.19,[.25,.38,.35],5);
-    for(const x of [-2.24,-.72])box(x,floor+.61,2.4,.13,.14,2.52,cedar,1);
-    for(const z of [1.22,3.58])box(-1.48,floor+.61,z,1.51,.14,.14,cedar,1);
+    box(-1.10,floor+.27,1.57,2.59,.56,1.43,cedar,1,true);
+    box(-1.10,floor+.56,1.57,2.38,.035,1.23,[.25,.38,.35],5);
+    for(const x of [-2.35,.15])box(x,floor+.61,1.57,.13,.14,1.54,cedar,1);
+    for(const z of [.86,2.28])box(-1.10,floor+.61,z,2.58,.14,.14,cedar,1);
   } else {
     const quilt=name==='ishine'?[.30,.37,.33]:name==='hokage'?[.40,.28,.25]:[.29,.34,.40];
     const width=name==='hokage'?.82:1.45;
-    for(const x of (name==='hokage'?[-2.18,-1.06]:name==='ishine'?[-1.81]:[-1.68])) {
+    if(name==='ishine'){
+      box(-.58,floor+.095,4.42,2.26,.19,1.28,[.83,.78,.66],2,true);
+      box(-.84,floor+.20,4.42,1.70,.15,1.32,quilt,2);
+      box(.27,floor+.245,4.42,.36,.16,.87,paper,2);
+    }else for(const x of (name==='hokage'?[-2.18,-1.06]:[-1.68])) {
       box(x,floor+.095,2.8,width,.19,2.18,[.83,.78,.66],2,true);
       box(x,floor+.20,2.55,width+.045,.15,1.63,quilt,2);
       box(x,floor+.245,3.57,width*.72,.16,.35,paper,2);
     }
-    box(-1.65,floor+.36,.72,1.22,.10,.64,wood,1,true);
-    for(const x of [-2.12,-1.18])box(x,floor+.18,.72,.1,.34,.46,wood,1);
-    box(-1.8,floor+.46,.7,.38,.055,.24,charcoal);
-    for(const x of [-1.89,-1.71])vessel(x,floor+.49,.7,[[.025,0],[.040,.02],[.052,.075],[.045,.080],[.039,.060],[0,.055]],paper);
-    vessel(-1.33,floor+.42,.73,[[.05,0],[.083,.06],[.062,.13],[.045,.14],[.035,.13]],quilt);
+    const tableX=name==='funami'?-1.22:-1.65;
+    box(tableX,floor+.36,.72,1.22,.10,.64,wood,1,true);
+    for(const dx of [-.47,.47])box(tableX+dx,floor+.18,.72,.1,.34,.46,wood,1);
+    box(tableX-.15,floor+.46,.7,.38,.055,.24,charcoal);
+    for(const dx of [-.24,-.06])vessel(tableX+dx,floor+.49,.7,[[.025,0],[.040,.02],[.052,.075],[.045,.080],[.039,.060],[0,.055]],paper);
+    vessel(tableX+.32,floor+.42,.73,[[.05,0],[.083,.06],[.062,.13],[.045,.14],[.035,.13]],quilt);
     if(name==='ishine')for(let i=0;i<3;i++)box(-2.51,floor+.09+i*.05,.50+i*.38,.46,.18+i*.1,.31,[.37,.40,.38],3,true);
   }
   // The alcove and furniture cast soft contact shadows onto the tatami.
   if(name==='funami'){
-    box(-.65,floor+.06,.74,.53,.12,.49,[.26,.31,.36],2,true);
+    box(-.74,floor+.06,1.37,.53,.12,.49,[.26,.31,.36],2,true);
     box(-2.67,floor+.19,3.00,.34,.36,1.58,wood,1,true);
     vessel(-2.64,floor+.38,3.62,[[.055,0],[.085,.12],[.059,.19],[.032,.22],[.03,.26],[.025,.24]],cedar);
   } else if(name==='hokage'){
@@ -121,7 +126,7 @@ export function buildInterior(name,redraw) {
     box(-2.64,floor+.12,3.04,.41,.24,1.62,[.32,.31,.28],7,true);
     vessel(-2.59,floor+.24,3.40,[[.12,0],[.16,.05],[.16,.12],[.11,.13],[0,.08]],[.30,.35,.31]);
   } else {
-    for(let j=0;j<6;j++)box(-.43,floor+.061,1.45+j*.40,.37,.059,.37,[.50,.38,.26],1);
+    for(let j=0;j<6;j++)box(-2.21+j*.44,floor+.061,2.59,.41,.059,.33,[.50,.38,.26],1);
     for(const x of [-1.78,-1.57])box(x,floor+.425,4.29,.17,.09,.26,paper,2);
   }
   // Support the hillside inn all the way down to the canal. At boat-eye
@@ -149,6 +154,14 @@ export function buildInterior(name,redraw) {
       box(3.02+i*.22,h+.72,z,.231,.073,.074,cedar,1);
     }
   }
+  if(name!=='funami'){
+    // A covered landing over the climb. The soffit continues past the first
+    // camera and overlaps the interior ceiling at the lintel.
+    box(5.18,1.70,2.92,4.70,.18,3.25,mood.wood,1);
+    for(const z of [1.49,4.35])box(5.18,1.52,z,4.68,.17,.13,mood.wood,1);
+    for(const x of [3.40,4.65,5.90,7.15])box(x,1.58,2.92,.075,.075,3.16,cedar,1);
+  }
+  if(upstairs)box(3.09,floor+.020,2.90,.54,.045,1.64,[.49,.43,.34],1);
   const berth=3.02+(count-1)*.22+1.04,deck=level(count-1)-.21;
   box(berth,deck,2.9,2.45,.24,4.3,wood,1);
   box(berth+1.15,deck+.24,2.9,.12,.42,4.4,cedar,1);
@@ -223,8 +236,14 @@ export function buildInterior(name,redraw) {
   }
   const g=new THREE.BufferGeometry();
   for(const [key,data,n] of [['position',positions,3],['normal',normals,3],['tint',colors,3],['kind',kinds,1]])g.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
-  const mat=new THREE.ShaderMaterial({uniforms:{mood:{value:new THREE.Vector3(...mood.glow)},surface:finish.tex,hasSurface:finish.ready,stoneMap:stone.tex,hasStone:stone.ready},side:THREE.DoubleSide,vertexShader:`attribute vec3 tint;attribute float kind;varying vec3 p,c,n;varying float k;void main(){p=position;c=tint;n=normal;k=kind;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
-   uniform vec3 mood;uniform sampler2D surface,stoneMap;uniform float hasSurface,hasStone;varying vec3 p,c,n;varying float k;
+  const reflection={value:null},clock={value:0};
+  const mat=new THREE.ShaderMaterial({uniforms:{reflection,clock,mood:{value:new THREE.Vector3(...mood.glow)},surface:finish.tex,hasSurface:finish.ready,stoneMap:stone.tex,hasStone:stone.ready},side:THREE.DoubleSide,vertexShader:`attribute vec3 tint;attribute float kind;varying vec3 p,c,n;varying float k;void main(){p=position;c=tint;n=normal;k=kind;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
+   uniform sampler2D reflection;uniform float clock;uniform vec3 mood;uniform sampler2D surface,stoneMap;uniform float hasSurface,hasStone;varying vec3 p,c,n;varying float k;
+   float fleck(vec2 p){
+     vec2 cell=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+     vec4 h=fract(sin(dot(cell,vec2(127.1,311.7))+vec4(0.,127.1,311.7,438.8))*4375.85);
+     return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+   }
    void main(){float weave=.5+.5*sin(115.*p.x+87.*p.y+4.*sin(p.z*17.))*sin(121.*p.z+55.*p.y);
    float grain=sin(p.z*33.+p.y*19.+2.2*sin(1.2*p.x+2.*p.z));
    float light=.72+.16*dot(n,normalize(vec3(-.45,.8,-.3)))+.16*exp(-.23*p.z);
@@ -246,9 +265,15 @@ export function buildInterior(name,redraw) {
      float grit=textureGrad(stoneMap,st,dFdx(tileUV),dFdy(tileUV)).r;
      grainTint=mix(1.,.60+.75*grit,hasStone);
    }
+   if(k>7.5){
+     float pebble=fleck(uv*72.);
+     grainTint=.91+.09*fleck(uv*4.)+.12*pebble;
+   }else if(k<.5){
+     grainTint*=.89+.12*fleck(uv*2.8)+.13*fleck(uv*38.);
+   }
    float occlusion=1.-.23*exp(-3.*max(p.y+1.38,0.))*(1.-abs(n.y));
    if(n.y>.8 && p.y< -1.30 && p.x<2.85){
-     vec2 nearBed=max(abs(p.xz-vec2(-1.56,2.62))-vec2(.90,1.13),0.);
+     vec2 nearBed=max(abs(p.xz-${name==='asamoya'?'vec2(-1.10,1.57)':name==='ishine'?'vec2(-.58,4.42)':'vec2(-1.56,2.62)'})-${name==='asamoya'?'vec2(1.29,.71)':name==='ishine'?'vec2(1.13,.64)':'vec2(.90,1.13)'},0.);
      vec2 nearLamp=max(abs(p.xz-vec2(2.13,1.05))-.18,0.);
      occlusion*=1.-.27*exp(-8.*length(nearBed))-.18*exp(-8.*length(nearLamp));
    }
@@ -263,6 +288,16 @@ export function buildInterior(name,redraw) {
        bounce+=vec3(.28,.35,.34)*gleam;
      }
    }
+   if(k>4.5 && k<5.5 && n.y>.6){
+     vec2 water=clamp((p.xz-vec2(-2.29,.955))/vec2(2.38,1.23),0.,1.);
+     vec3 eye=normalize(cameraPosition-p);
+     vec2 ripple=vec2(sin(15.*p.z+1.7*clock+.8*sin(4.*p.x)),cos(12.*p.x-clock+3.*p.z))*.005;
+     vec2 reflected=vec2(.14,.06)+water*vec2(.53,.27)+eye.xz*.023+ripple;
+     vec3 lightOnWater=texture2D(reflection,reflected).rgb;
+     float fresnel=.42+.40*pow(1.-max(eye.y,0.),3.);
+     gl_FragColor=vec4(mix(vec3(.24,.27,.245),lightOnWater,fresnel),1.);
+     return;
+   }
    gl_FragColor=vec4(bounce*mood*c*(light+.35*pattern)*grainTint*occlusion,1.);}`});
-  scene.add(new THREE.Mesh(g,mat));return {scene,solids};
+  scene.add(new THREE.Mesh(g,mat));return {scene,solids,reflection,clock};
 }
