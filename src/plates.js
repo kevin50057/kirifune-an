@@ -2093,7 +2093,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (contextLost) return;
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     const pr = Math.min(window.devicePixelRatio || 1, prCap, mobileBudget() ? 1.25 : 2) * (quality.boost || 1); quality.pr = +pr.toFixed(2);
-    renderer.setPixelRatio(roomBays.active && mobileBudget()?Math.min(pr,.85):pr);
+    const renderPr=(inRoomSection||roomBays.active)&&mobileBudget()?Math.min(pr,.85):pr;
+    if(Math.abs(renderer.getPixelRatio()-renderPr)>.001)renderer.setPixelRatio(renderPr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     const dev = pickDev();
@@ -2185,7 +2186,11 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
         }).catch(()=>{room.warmed=false;});
       }
     },
-    setRoomSectionVisible(visible){inRoomSection=visible;},
+    setRoomSectionVisible(visible){
+      if(visible===inRoomSection)return;
+      inRoomSection=visible;
+      if(mobileBudget())resize();
+    },
     beginBoarding(){
       prepareCapture();
       boarding=true;captured=performance.now()-captureTime<400 && Math.abs(scrollY-captureScroll)<24;
@@ -2206,7 +2211,8 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     leaveRoom() {
       boarding=false;captured=false;roomBays.leave();
       if(uploadsPaused){uploadsPaused=false;if(uploads.length)nextTick(pumpUploads);}
-      if(Math.abs(renderer.getPixelRatio()-quality.pr)>.01)renderer.setPixelRatio(quality.pr);
+      const ratio=inRoomSection&&mobileBudget()?Math.min(quality.pr,.85):quality.pr;
+      if(Math.abs(renderer.getPixelRatio()-ratio)>.01)renderer.setPixelRatio(ratio);
       render();
     },
     pointer, speed: 0, onDrip: null, station: null, blend: 0, leg: 0, noSnap: false,

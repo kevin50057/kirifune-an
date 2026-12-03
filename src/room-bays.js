@@ -163,8 +163,6 @@ export function createRoomBays(redraw) {
       beam(0,.47,.08,2.72,.035,.09);
     } else if(name==='funami'){
       beam(-1.03,0,.075,.065,1.86,.12);
-    } else if(name==='ishine'){
-      beam(0,-.59,.08,2.72,.054,.10);
     }
     beam(0,-1.06,.035,3.02,.09,.32);
     const frame=new THREE.BufferGeometry();
@@ -200,12 +198,47 @@ export function createRoomBays(redraw) {
         fragmentShader:`varying float light;varying vec2 xy;void main(){float grain=.98+.02*sin(xy.y*117.+2.*sin(xy.x*3.));
           gl_FragColor=vec4(vec3(.38,.25,.15)*light*grain,1.);}` })));
     }
+    if(name!=='hokage'){
+      // Foreground foliage sits between the deep image mesh and the sill.
+      // Each blade has a crease which stays visible when seen from the side.
+      const pos=[],tint=[];
+      function tri(a,b,c,color){pos.push(...a,...b,...c);for(let j=0;j<3;j++)tint.push(...color);}
+      const willow=name==='funami',reeds=name==='ishine';
+      function twig(x0,y0,x1,y1,z){
+        const c=[.20,.19,.12],w=.006;
+        const a=[x0-w,y0,z],b=[x0+w,y0,z],d=[x1-w*.35,y1,z],e=[x1+w*.35,y1,z];
+        tri(a,b,d,c);tri(b,e,d,c);
+      }
+      if(willow)for(let row=0;row<4;row++){
+        const x=-.89+.31*Math.sin(row*1.83);twig(x,.96,x-.24,-.14,-.31);
+      }else if(!reeds)twig(-.99,.75,-.46,.40,-.32);
+      const blades=willow?33:reeds?18:16;
+      for(let i=0;i<blades;i++){
+        const row=i%4,t=(i+.5)/blades,angle=i*2.39996;
+        const x=willow?-.89+.31*Math.sin(row*1.83)-.24*t:reeds?-.86+.24*Math.sin(angle):-.91+.43*t;
+        const y=willow?.89-1.02*t:reeds?-.87:.68-.24*t+.05*Math.sin(angle);
+        const z=-.32-.10*Math.cos(angle);
+        const dx=Math.cos(angle)*(willow?.08:reeds?.23:.11);
+        const dy=willow?-.17-.09*t:reeds?.21+.29*(.5+.5*Math.cos(i*1.66)):-.08+.07*Math.sin(angle);
+        const width=willow?.021:reeds?.018:.038;
+        const a=[x,y,z],b=[x+dx,y+dy,z+.062];
+        const l=[x+dx*.48-width,y+dy*.50,z+.023],r=[l[0]+width*2,l[1],l[2]],m=[l[0]+width,l[1],z+.065];
+        const color=[.15+.04*t,.21+.07*t,.105+.035*t],sun=color.map(v=>v*1.30);
+        tri(a,l,m,color);tri(m,l,b,color);tri(a,m,r,sun);tri(m,b,r,sun);
+      }
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      g.setAttribute('leaf',new THREE.Float32BufferAttribute(tint,3));
+      group.add(new THREE.Mesh(g,new THREE.ShaderMaterial({side:THREE.DoubleSide,
+        vertexShader:`attribute vec3 leaf;varying vec3 shade;void main(){shade=leaf;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying vec3 shade;void main(){gl_FragColor=vec4(shade,1.);}` })));
+    }
     group.visible=false;closeup.add(group);
     const room={name,group,facade,uniforms};
     rooms.set(name,room);
     const img=new Image();
     img.onload=()=>{
       room.poster=new THREE.Texture(img);room.poster.needsUpdate=true;
+      if(room.interior)room.interior.reflection.value=room.poster;
       uniforms.photo.value=room.poster;facade.visible=true;dirty=true;redraw(room.poster);
     };
     img.src=new URL('../assets/rooms/'+name+'.webp',import.meta.url).href;
@@ -254,6 +287,7 @@ export function createRoomBays(redraw) {
     if(!room)return;
     if(room.interior)return room;
     room.interior=buildInterior(name,texture=>{dirty=true;redraw(texture);});
+    room.interior.reflection.value=room.poster||null;
     room.interior.scene.visible=false;closeup.add(room.interior.scene);
     const image=new Image();
     image.onload=()=>{const map=new THREE.Texture(image);map.minFilter=THREE.LinearFilter;
@@ -337,11 +371,15 @@ export function createRoomBays(redraw) {
       const animate=selected.animate && !reduced.matches && !phase && Math.cos(pan)>0 && selected.uniforms.motion.value;
       const frame=animate?Math.floor((performance.now()-selected.origin)*.024):-1;
       if(frame!==selected.lastTime){dirty=true;selected.lastTime=frame;selected.uniforms.phase.value=frame<0?-1:(frame%144)/6;}
+      if(selected.name==='asamoya'&&selected.animate&&!reduced.matches){
+        const t=Math.floor((performance.now()-selected.origin)*.012)/12;
+        if(t!==selected.interior.clock.value){selected.interior.clock.value=t;dirty=true;}
+      }
       if(phase)stepRoute();
       if(turning){
         const now=performance.now();
         turning.elapsed+=turning.previous===null?0:Math.min(48,now-turning.previous);turning.previous=now;
-        const t=reduced.matches?1:Math.min(1,turning.elapsed/820);
+        const t=reduced.matches?1:Math.min(1,turning.elapsed/650);
         turnFraction=turning.from+(turning.to-turning.from)*t*t*(3-2*t);dirty=true;
         if(t===1){turning.done?.();turning=null;}
       }

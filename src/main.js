@@ -113,13 +113,13 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
     if(visit.hasPointerCapture(e.pointerId))visit.releasePointerCapture(e.pointerId);
   };
   for(const type of ['pointerup','pointercancel','lostpointercapture'])visit.addEventListener(type,endLook);
-  canvas.addEventListener('webglcontextlost',()=>{if(visit.open) visit.close();});
+  canvas.addEventListener('webglcontextlost',()=>{if(visit.open)closeVisit();});
   let hasArrived=false;
   const keys=new Set();
   let walking=0,previous=0;
   function stop(){keys.clear();cancelAnimationFrame(walking);walking=0;}
   let leaving=false;
-  function depart(){if(leaving)return;leaving=true;hasArrived ||= visit.classList.contains('arrived');visit.classList.remove('arrived');stop();canal.departRoom(()=>canal.turnToCanal().then(()=>{if(visit.open)visit.close();}));}
+  function depart(){if(leaving)return;leaving=true;hasArrived ||= visit.classList.contains('arrived');visit.classList.remove('arrived');stop();canal.departRoom(()=>canal.turnToCanal().then(closeVisit));}
   function move(length){
     const f=Number(keys.has('w'))-Number(keys.has('s')),s=Number(keys.has('d'))-Number(keys.has('a'));
     const norm=Math.hypot(f,s)||1;
@@ -159,14 +159,23 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
     const step={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,.2],ArrowDown:[0,-.2]}[e.key];
     if(step){e.preventDefault();aim(...step);}
   });
-  visit.addEventListener('close',()=>{
+  function closeVisit(){
+    if(!visit.open)return;
+    visit.close();
+    restoreCard();
+  }
+  function restoreCard(){
+    if(!opener||visit.open)return;
     stop();leaving=false;canal.leaveRoom();document.body.classList.remove('visiting-room');
+    document.body.classList.add('back-at-berth');
     opener?.focus({preventScroll:true});
     window.scrollTo({top:entryY,behavior:'instant'});
     opener=null;
-    requestAnimationFrame(()=>document.body.classList.remove('boarding'));
+    requestAnimationFrame(()=>{document.body.classList.remove('boarding');
+      setTimeout(()=>document.body.classList.remove('back-at-berth'),180);});
     document.dispatchEvent(new Event('roomvisit'));
-  });
+  }
+  visit.addEventListener('close',restoreCard);
 }
 
 const dock = $('#dock'), lab = $('#lab'), todBox = $('#tod');
