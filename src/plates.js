@@ -724,7 +724,7 @@ const BOAT_FRAG = /* glsl */`
 precision highp float;
 uniform sampler2D tBoat, tMask; uniform vec4 uBox; uniform vec2 uPlateTan, uInset, uRes, uLayout, uCSky, uCSun, uCLan, uCWin, uCGlow;
 uniform vec3 uPO, uPR, uPU, uPF;
-uniform vec3 uWSky, uWSun, uWLan, uWWin; uniform float uExpo, uOpacity, uAddW, uTime, uCalm, uSeed, uAspect, uBase;
+uniform vec3 uWSky, uWSun, uWLan, uWWin; uniform float uExpo, uOpacity, uAddW, uTime, uCalm, uSeed, uAspect, uBase, uGlowK;
 varying vec3 vSt, vW;
 ${GRAIN_GLSL}
 ${LIGHT_COLOR_GLSL}
@@ -740,7 +740,7 @@ void main(){
   float a = sky.a;
   vec3 boat = dec(sky.rgb) * uWSky + dec(tileAt(t, uCSun).rgb) * uWSun + dec(tileAt(t, uCLan).rgb) * uWLan + dec(tileAt(t, uCWin).rgb) * uWWin;
   vec3 cb = finish(grade(boat * uExpo), gl_FragCoord.xy / uRes, uAspect, uSeed);
-  vec3 light = dec(tileAt(t, uCGlow).rgb);                // 燈芯的泛光
+  vec3 light = dec(tileAt(t, uCGlow).rgb) * uGlowK;       // 燈芯的泛光：離線算的光暈只留一成，竹骨與墨紋才不會被一團橘光蓋掉
   vec3 add = lift(light * uWLan.x * uExpo);
   vec2 v = gl_FragCoord.xy / uRes - vec2(0.5, 0.56); v.x *= clamp(uAspect, 0.75, 1.3);
   add *= 1.0 - 0.3 * smoothstep(0.32, 1.0, length(v) * 1.35);
@@ -917,7 +917,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     uPortLamps: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uBoatCenter: { value: new THREE.Vector2() }, uPortSide: { value: new THREE.Vector2() }, uHasPortLamps: { value: false },
     tSim: { value: null }, uDomain: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, DOMAIN.w, DOMAIN.l) }, uSimTexel: { value: new THREE.Vector2(1 / SIM_W, 1 / SIM_H) },
-    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uWaterMist: { value: 0.6 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uWy: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
+    uTime: { value: 0 }, uSimOn: { value: simOK ? 1 : 0 }, uSeed: { value: 0 }, uAspect: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: 1 }, uLive: { value: 1 }, uDawn: { value: 0 }, uMist: { value: 0.62 }, uWaterMist: { value: 0.6 }, uBoatGlow: { value: 0.1 }, uHalo: { value: 0.5 }, uLamp: { value: 1 }, uView: { value: 0 }, uWire: { value: 0 }, uWx: { value: new THREE.Vector3(1, 1, 1) }, uWy: { value: new THREE.Vector3(1, 1, 1) }, uRain: { value: 0 }, uSplit: { value: 0.5 }, uAmb: { value: new THREE.Vector3(1, 1, 1) },
     uRight: { value: new THREE.Vector3(1, 0, 0) }, uFwd: { value: new THREE.Vector3(0, 0, -1) },
     uBoatBase: { value: 0.05 },
   };
@@ -1306,7 +1306,7 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
           blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
           uniforms: { tBoat: { value: tBoat }, tMask: { value: tMask }, uBox: { value: new THREE.Vector4(...st.bp.box) }, uPlateTan: { value: new THREE.Vector2(st.tan * st.aspect, st.tan) },
             uInset: { value: new THREE.Vector2(1.5 * layout[0] / bImg.width, 1.5 * layout[1] / bImg.height) }, uLayout: { value: new THREE.Vector2(...layout) },
-            uCSky: { value: new THREE.Vector2(...cells.sky) }, uCSun: { value: new THREE.Vector2(...cells.sun) }, uCLan: { value: new THREE.Vector2(...cells.lan) }, uCWin: { value: new THREE.Vector2(...cells.win) }, uCGlow: { value: new THREE.Vector2(...cells.glow) }, ...plateBasis(st), uOpacity: { value: 1 }, uAddW: { value: 1 }, uDrop: { value: 0 },
+            uCSky: { value: new THREE.Vector2(...cells.sky) }, uCSun: { value: new THREE.Vector2(...cells.sun) }, uCLan: { value: new THREE.Vector2(...cells.lan) }, uCWin: { value: new THREE.Vector2(...cells.win) }, uCGlow: { value: new THREE.Vector2(...cells.glow) }, ...plateBasis(st), uOpacity: { value: 1 }, uAddW: { value: 1 }, uGlowK: shared.uBoatGlow, uDrop: { value: 0 },
             uWSky: relightMat.uniforms.uWSky, uWSun: relightMat.uniforms.uWSun, uWLan: relightMat.uniforms.uWLan, uWWin: relightMat.uniforms.uWWin, uExpo: relightMat.uniforms.uExpo,
             uTime: shared.uTime, uCalm: shared.uCalm, uSeed: shared.uSeed, uAspect: shared.uAspect, uRes: shared.uRes, uBase: shared.uBoatBase } });
         st.boat = new THREE.Mesh(buildBoatGeometry(st, bPx), bm); st.boat.frustumCulled = false; st.boat.matrixAutoUpdate = false;
@@ -1442,8 +1442,13 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (st.layersLoading || st.layerRetry) return;
     const token = loadToken;
     const compact = !st.useMaster && st.compactLights === 'avif-v1' && constrainedConnection();
-    const layerImage = (group) => loadDecodedImage(stationImage(set, st, '-' + group + '.jpg'),
-      compact ? stationImage(set, st, '-' + group + '-v1.avif') : undefined);
+    const layerImage = (group) => {
+      const original = stationImage(set, st, '-' + group + '.jpg');
+      if (group === 'sky' && st.waterSky && !st.useMaster && !compact) {
+        return loadDecodedImage(asset(st.waterSky)).catch(() => loadDecodedImage(original));
+      }
+      return loadDecodedImage(original, compact ? stationImage(set, st, '-' + group + '-v1.avif') : undefined);
+    };
     // The direct-sun layer has zero weight until first light is past, which the scroll-driven clock never
     // reaches. It is fetched when the visitor opens the time control (or a view that shows it); until then
     // a black texel stands in — the same zero contribution, one image fewer per camera.

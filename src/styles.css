@@ -352,7 +352,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .hero h1 { font-size: clamp(40px, 11.5vw, 56px); }
   .lead { font-size: 15.5px; line-height: 1.75; margin-bottom: 18px; }
   .hero .btn { flex: 1 1 auto; padding: 0 18px; }
-  .room-list { grid-template-columns: minmax(0, 1fr); row-gap: 20vh; }
+  .room-list { grid-template-columns: minmax(0, 1fr); row-gap: 20vh; margin-top: 36vh; }   /* 第一張卡片落在船頭提燈下方，不切過燈與竹臂 */
   .room.left, .room.right { grid-column: 1; max-width: none; }
   .room.left { margin-right: 28px; }
   .room.right { margin-left: 28px; }
