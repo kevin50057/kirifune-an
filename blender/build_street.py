@@ -1905,10 +1905,25 @@ def quay_outlets():
     if os.environ.get('OUTLETS', '1') != '1': return
     for s, z, y, r in QUAY_OUTLETS:
         ATL[0] = 0 if z > -9.5 else 1
-        x_in, x_out = s * (CANAL + 0.28), s * (CANAL - 0.075)
-        cyl((x_in, y, z), (x_out, y - 0.006, z), r, 'smoked_clay', n=10, dens=0.8)            # 管壁（外）
-        cyl((x_out, y - 0.006, z), (x_in, y, z), r * 0.8, 'iron', n=10, dens=0.6)             # 管內：暗
-        box((s * (CANAL + 0.1), y, z), (0.02, r * 1.7, r * 1.7), 'iron', dens=0.5)            # 管底封住，看進去是黑的
+        # A section through the ceramic socket: barrel, thickened bell, rounded
+        # cut edge and the return into the bore. Keep the inner face shaded.
+        profile = ((-.20, r), (.054, r), (.067, 1.13*r), (.078, 1.15*r),
+                   (.083, 1.06*r), (.081, .79*r), (.076, .74*r), (-.11, .74*r))
+        count = 24
+        rings = []
+        for distance, radius in profile:
+            ring = []
+            for i in range(count + 1):
+                theta = -s * math.tau * i / count
+                irregular = .011 * math.sin(3*theta + z) + .008 * math.cos(5*theta - y)
+                rr = radius * (1.0 + irregular)
+                ring.append((s * (CANAL - distance), y - .006 + rr*math.cos(theta), z + rr*math.sin(theta)))
+            rings.append(ring)
+        # Five connected turns share the same clay across the face of the lip.
+        lip = [vertex for ring in rings[:7] for vertex in ring]
+        grid(lip, count, 6, 'pot', math.tau*r, .31, smooth=True, dens=.8)
+        grid(rings[-2] + rings[-1], count, 1, 'smoked_clay', math.tau*r*.74, .19, smooth=True, dens=.7)
+        box((s * (CANAL + .1), y, z), (.02, r*1.7, r*1.7), 'iron', dens=.5)
     ATL[0] = 0
 
 # ------------------------------------------------------------------ main
