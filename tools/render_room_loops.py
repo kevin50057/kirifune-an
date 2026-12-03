@@ -28,33 +28,48 @@ def effect(name, rgb):
     if name == 'funami':
         water = mask([(.27,1),(.20,.65),(.28,.53),(.46,.46),(.79,.405),
                      (.82,.436),(.94,.435),(1,.41),(1,1)])
-        # Waves spread from the boat, with the strongest slope just behind the hull.
-        wake = np.hypot((U-.86)*1.45, (V-.405)*.82)
+        hull = mask([(.794,.279),(.849,.240),(.94,.254),(.943,.36),
+                     (.914,.405),(.817,.417),(.807,.378)], 1.4)
+        willow = mask([(.24,0),(.683,0),(.664,.135),(.57,.068),
+                       (.503,.198),(.476,.084),(.451,.323),(.416,.102),
+                       (.373,.148),(.349,.083),(.301,.239)], 2)
         def frame(t):
-            phase = TAU*wake*11 - 2*t + 2*np.sin(8*U+4*V)
-            dy = water*(1.8*np.sin(phase)+1.15*np.sin(20*V+6*U-t))
-            dx = water*(1.25*np.cos(phase)+.6*np.sin(22*V-t))
+            # The boat waits at the landing. Its lamp and hull rise together.
+            swell = np.sin(t + 7*(U-.86))
+            dy = hull*(2.1*np.sin(t)+7*(U-.86)*np.cos(t))
+            dy += water*(1.3*swell+.65*np.sin(27*V+8*U-2*t))
+            dx = hull*1.1*np.cos(t) + water*.9*np.cos(27*V+8*U-2*t)
+            dx += willow*np.minimum(V*15,1)*1.5*np.sin(t+5*U)
             return warp(rgb,dx,dy)
     elif name == 'hokage':
         ceiling = mask([(0,0),(.93,0),(.65,.13),(.39,.26),(.27,.39),(0,.28)])
         color = rgb.astype(np.float32)
         source = np.maximum(color-cv2.GaussianBlur(color,(0,0),8),0)
         glow = source * ceiling[:,:,None] * np.clip((color[:,:,0:1]-75)/70,0,1)
+        # Move the light in the water beneath the round window's fixed lattice.
+        river = mask([(.55,.662),(.903,.678),(.886,.747),(.826,.816),
+                      (.733,.875),(.637,.853),(.558,.779)], 2)
+        gold = np.clip((color[:,:,0]-color[:,:,2]-12)/52,0,1)
+        water_light = source*river[:,:,None]*gold[:,:,None]
         def frame(t):
             dx = 4.8*np.sin(t+V*8)+2.5*np.sin(2*t+12*U)
             dy = 2.7*np.cos(t+11*U)+1.3*np.sin(2*t+V*14)
             moved = warp(glow,dx,dy)
-            return np.clip(color + .86*(moved-glow),0,255).astype(np.uint8)
+            shimmer = warp(water_light,1.4*np.sin(t+V*25),1.8*np.cos(t+V*39))
+            return np.clip(color+.86*(moved-glow)+.75*(shimmer-water_light),0,255).astype(np.uint8)
     elif name == 'ishine':
-        water = mask([(.24,1),(.52,.32),(.63,.025),(1,0),(1,1)])
-        rx, ry = U-.578, (V-.628)*1.92
+        water = mask([(.233,1),(.335,.727),(.403,.557),(.472,.396),
+                      (.493,.333),(.634,0),(1,0),(1,1)], 1.1)
+        rx, ry = X-267, (Y-306)*1.95
         radius = np.hypot(rx,ry)
         def frame(t):
-            age=(t/TAU-radius*2.35) % 1
-            ring=np.sin(age*TAU*3)*np.exp(-((age-.19)/.13)**2)
-            slope=water*ring*np.exp(-2.7*radius)*np.minimum(radius*50,1)
-            f=warp(rgb, 2.7*slope*rx/(radius+.005), 2.1*slope*ry/(radius+.005))
-            return np.clip(f.astype(np.float32)+slope[:,:,None]*10,0,255).astype(np.uint8)
+            # Each packet travels into the canal and fades before the next lap.
+            phase = (t/TAU+.18) % 1
+            front = 3+246*phase
+            envelope = np.sin(math.pi*phase)**1.35 * np.exp(-((radius-front)/18)**2)
+            slope = water*envelope*np.cos((radius-front)*.56)
+            f = warp(rgb, 3.8*slope*rx/(radius+1), 2.4*slope*ry/(radius+1))
+            return np.clip(f.astype(np.float32)+slope[:,:,None]*23,0,255).astype(np.uint8)
     else:
         # Vapour rises from the left half of the bath and disperses below the shoji rail.
         steam = np.exp(-((U-.30)/.145)**2-((V-.46)/.25)**2)
