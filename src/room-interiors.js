@@ -9,13 +9,19 @@ function atlas(file,redraw) {
   finishes.set(file,value);
   const image=new Image();
   image.onload=()=>{const tex=new THREE.Texture(image);tex.needsUpdate=true;
-    value.tex.value=tex;value.ready.value=1;redraw();};
+    value.tex.value=tex;value.ready.value=1;redraw(tex);};
   image.src=new URL('../assets/rooms/'+file+'.webp',import.meta.url).href;
   return value;
 }
 export function buildInterior(name,redraw) {
   const scene=new THREE.Scene(), positions=[], normals=[], colors=[], kinds=[], solids=[];
   const wood=[.31,.205,.132], cedar=[.52,.37,.23], paper=[.79,.73,.60], charcoal=[.16,.17,.16];
+  const mood={
+    funami:{wood:[.37,.26,.17],wall:[.77,.72,.62],glow:[1.02,.99,.95]},
+    hokage:{wood:[.24,.145,.092],wall:[.65,.51,.36],glow:[1.14,.98,.82]},
+    ishine:{wood:[.34,.32,.27],wall:[.68,.71,.63],glow:[.94,1.02,1.00]},
+    asamoya:{wood:[.57,.46,.32],wall:[.83,.80,.69],glow:[1.01,1.035,1.035]}
+  }[name];
   const axes=[[0,1,2],[2,1,0],[0,2,1]];
   function box(x,y,z,w,h,d,color,kind=0,solid=false) {
     if(solid) solids.push([x-w/2,x+w/2,z-d/2,z+d/2]);
@@ -54,12 +60,19 @@ export function buildInterior(name,redraw) {
   const floor=-1.38;
   // The open doorway is 1.45 m wide. Panels and ceiling beams meet its lintel.
   box(0,floor-.09,2.65,5.9,.18,5.5,wood,1);
-  for(let j=0;j<5;j++) for(let i=0;i<3;i++){
+  if(name==='asamoya'){
+    for(let j=0;j<9;j++)for(let i=0;i<10;i++){
+      const t=((i*13+j*7)%5)*.012;
+      box(-2.62+i*.582,floor+.012,.27+j*.603,.576,.024,.598,[.34+t,.34+t,.31+t],7);
+    }
+    for(let j=0;j<20;j++)box(-2.82,-.95,.12+j*.266,.075,.88,.259,cedar,1);
+    box(-2.79,-.49,2.64,.13,.075,5.4,mood.wood,1);
+  }else for(let j=0;j<5;j++) for(let i=0;i<3;i++){
     box(-1.93+i*1.93,floor+.012,.52+j*1.06,1.90,.024,1.035,[.59,.55,.40],2);
   }
-  box(-2.93,.12,2.65,.14,3,5.5,paper);
-  box(0,.12,5.40,5.95,3,.14,paper);
-  for(const [z,depth] of [[1.09,2.18],[4.5,1.8]])box(2.93,.12,z,.14,3,depth,paper);
+  box(-2.93,.12,2.65,.14,3,5.5,mood.wall);
+  box(0,.12,5.40,5.95,3,.14,mood.wall);
+  for(const [z,depth] of [[1.09,2.18],[4.5,1.8]])box(2.93,.12,z,.14,3,depth,mood.wall);
   box(2.93,1.21,2.89,.15,.84,1.44,wood,1);
   box(0,1.69,2.6,6.25,.16,6.1,[.34,.27,.20],1);
   for(let z=.3;z<5.4;z+=1.18)box(0,1.53,z,6,.17,.12,wood,1);
@@ -83,7 +96,7 @@ export function buildInterior(name,redraw) {
   } else {
     const quilt=name==='ishine'?[.30,.37,.33]:name==='hokage'?[.40,.28,.25]:[.29,.34,.40];
     const width=name==='hokage'?.82:1.45;
-    for(const x of (name==='hokage'?[-2.19,-1.1]:[-1.68])) {
+    for(const x of (name==='hokage'?[-2.18,-1.06]:name==='ishine'?[-1.81]:[-1.68])) {
       box(x,floor+.095,2.8,width,.19,2.18,[.83,.78,.66],2,true);
       box(x,floor+.20,2.55,width+.045,.15,1.63,quilt,2);
       box(x,floor+.245,3.57,width*.72,.16,.35,paper,2);
@@ -126,8 +139,10 @@ export function buildInterior(name,redraw) {
   const level=i=>floor-Math.max(0,i-(upstairs?1:5))*drop;
   for(let i=0;i<count;i++){
     const h=level(i);
-    box(3.02+i*.22,h-.07,2.9,.224,.17,1.75,upstairs?[.40,.39,.37]:cedar,upstairs?7:1);
-    if(upstairs)box(3.11+i*.22,h+.013,2.90,.037,.024,1.72,[.52,.48,.41],7);
+    const stoneTread=name==='ishine'||(name==='hokage'&&i>9);
+    const width=name==='funami'?2.2:name==='asamoya'?1.53:1.75;
+    box(3.02+i*.22,h-.07,2.9,.224,.17,width,stoneTread?[.47,.47,.435]:mood.wood,stoneTread?7:1);
+    if(i>2&&stoneTread)box(3.105+i*.22,h+.013,2.90,.029,.016,width-.06,[.50,.49,.45],7);
     for(const z of [1.96,3.86]){
       if(i%4===0){box(3.02+i*.22,h+.29,z,.095,.92,.095,wood,1);
         box(3.02+i*.22,h-1.55,z,.14,3.12,.14,wood,1);}
@@ -138,15 +153,55 @@ export function buildInterior(name,redraw) {
   box(berth,deck,2.9,2.45,.24,4.3,wood,1);
   box(berth+1.15,deck+.24,2.9,.12,.42,4.4,cedar,1);
   // Horizontal weatherboards beneath the eave and slatted transom above the doorway.
-  for(let i=0;i<9;i++)for(const z of [.99,4.57])box(3.04,-1.16+i*.255,z,.075,.22,1.68,wood,1);
-  for(let j=0;j<12;j++)box(3.045,1.16,2.23+j*.12,.095,.63,.039,cedar,1);
+  for(const z of [1.04,4.54]){
+    box(3.035,-.13,z,.085,2.42,1.77,mood.wood,1);
+    if(name==='asamoya'||name==='hokage'){
+      box(3.09,.20,z,.05,1.32,1.45,name==='asamoya'?[.81,.79,.66]:[.74,.48,.24],name==='hokage'?4:3);
+      for(let j=-2;j<=2;j++)box(3.14,.20,z+j*.28,.07,1.39,.028,mood.wood,1);
+      for(const y of [-.43,.15,.84])box(3.145,y,z,.076,.037,1.50,mood.wood,1);
+    } else if(name==='ishine'){
+      for(let k=0;k<4;k++)box(3.095,-1.17+k*.27,z,.08,.26,1.75,[.35+k*.016,.36,.32],7);
+      for(let j=-2;j<=2;j++)box(3.11,.54,z+j*.36,.06,1.16,.042,mood.wood,1);
+    } else {
+      for(let j=-3;j<=3;j++)box(3.095,-.13,z+j*.24,.038,2.42,.025,mood.wood,1);
+    }
+  }
+  if(name==='funami'){
+    // A broad bench projects over the water beside the open veranda.
+    box(4.12,floor-.11,3.99,2.24,.21,.81,wood,1);
+    box(4.07,floor+.31,4.08,1.61,.11,.43,cedar,1);
+    for(const x of [3.45,4.69])box(x,floor+.12,4.08,.09,.29,.30,wood,1);
+    for(const z of [2.17,3.67])box(3.28,.14,z,.12,2.93,.12,wood,1);
+    box(3.28,1.57,2.92,.20,.18,2.23,wood,1);
+  }
+  if(name==='asamoya'){
+    // A slatted washing deck and translucent side screen shelter the bath.
+    for(let i=0;i<11;i++)box(3.16+i*.15,floor+.035,2.92,.146,.048,1.51,[.53,.43,.31],1);
+    box(3.99,-.08,3.81,1.65,2.48,.07,[.68,.73,.67],3);
+    for(const x of [3.18,3.58,3.99,4.40,4.80])box(x,-.08,3.75,.042,2.53,.065,mood.wood,1);
+    for(const y of [-1.27,-.48,.32,1.15])box(3.99,y,3.75,1.67,.035,.076,mood.wood,1);
+    vessel(3.52,floor+.04,2.15,[[.13,0],[.16,.19],[.15,.21],[.12,.05],[0,.05]],cedar);
+  }
+  if(name==='asamoya'){
+    const curtain=[.34,.45,.39];
+    for(const z of [2.27,3.51]){
+      box(3.19,.80,z,.055,.66,.26,curtain,2);
+      box(3.22,.71,z,.008,.025,.25,paper,2);
+    }
+  }
+  for(let j=0;j<12;j++)box(3.045,1.16,2.23+j*.12,.095,.63,.039,mood.wood,1);
   box(3.13,1.58,2.9,.7,.11,2.18,wood,1);
   if(name==='hokage'||name==='asamoya'){
-    const shade=name==='hokage'?[.96,.59,.26]:[.86,.80,.62];
-    const z=name==='hokage'?1.91:3.94;
+    const shade=name==='hokage'?[.82,.53,.27]:[.86,.80,.62];
+    const z=name==='hokage'?1.62:3.94;
     box(3.31,1.12,z,.032,.78,.032,charcoal);
     vessel(3.31,.32,z,[[.07,0],[.16,.08],[.205,.23],[.19,.39],[.10,.47],[.06,.48]],shade);
     for(const y of [.33,.78])box(3.31,y,z,.22,.036,.22,wood,1);
+  }
+  if(name==='ishine'){
+    vessel(3.68,floor-.15,1.70,[[.22,0],[.35,.17],[.35,.25],[.29,.28],[.19,.14],[0,.12]],[.35,.38,.34]);
+    box(3.64,floor+.17,1.50,.065,.61,.07,[.39,.43,.24],1);
+    box(3.65,floor+.44,1.64,.06,.055,.3,[.48,.48,.29],1);
   }
   // A silk-mounted scroll hangs off the plaster. Its lower roller casts a thin shadow.
   box(-2.82,.19,2.89,.043,1.59,1.18,[.34,.30,.235],2);
@@ -168,8 +223,8 @@ export function buildInterior(name,redraw) {
   }
   const g=new THREE.BufferGeometry();
   for(const [key,data,n] of [['position',positions,3],['normal',normals,3],['tint',colors,3],['kind',kinds,1]])g.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
-  const mat=new THREE.ShaderMaterial({uniforms:{surface:finish.tex,hasSurface:finish.ready,stoneMap:stone.tex,hasStone:stone.ready},side:THREE.DoubleSide,vertexShader:`attribute vec3 tint;attribute float kind;varying vec3 p,c,n;varying float k;void main(){p=position;c=tint;n=normal;k=kind;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
-   uniform sampler2D surface,stoneMap;uniform float hasSurface,hasStone;varying vec3 p,c,n;varying float k;
+  const mat=new THREE.ShaderMaterial({uniforms:{mood:{value:new THREE.Vector3(...mood.glow)},surface:finish.tex,hasSurface:finish.ready,stoneMap:stone.tex,hasStone:stone.ready},side:THREE.DoubleSide,vertexShader:`attribute vec3 tint;attribute float kind;varying vec3 p,c,n;varying float k;void main(){p=position;c=tint;n=normal;k=kind;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
+   uniform vec3 mood;uniform sampler2D surface,stoneMap;uniform float hasSurface,hasStone;varying vec3 p,c,n;varying float k;
    void main(){float weave=.5+.5*sin(115.*p.x+87.*p.y+4.*sin(p.z*17.))*sin(121.*p.z+55.*p.y);
    float grain=sin(p.z*33.+p.y*19.+2.2*sin(1.2*p.x+2.*p.z));
    float light=.72+.16*dot(n,normalize(vec3(-.45,.8,-.3)))+.16*exp(-.23*p.z);
@@ -197,6 +252,17 @@ export function buildInterior(name,redraw) {
      vec2 nearLamp=max(abs(p.xz-vec2(2.13,1.05))-.18,0.);
      occlusion*=1.-.27*exp(-8.*length(nearBed))-.18*exp(-8.*length(nearLamp));
    }
-   gl_FragColor=vec4(c*(light+.35*pattern)*grainTint*occlusion,1.);}`});
+   vec3 bounce=vec3(1.);
+   if(p.x<2.9 && p.z>0.){
+     float wash=exp(-.38*p.z)*smoothstep(-1.75,-.2,p.x)*(1.-smoothstep(.7,2.7,p.x));
+     float stripe=.5+.5*sin(6.*p.x+1.4*p.z);
+     bounce+=vec3(.17,.155,.10)*wash*(.4+.6*stripe);
+     if(k<.5)bounce*=.96+.07*sin(.9*p.z+1.1*p.y)+.045*grainValue;
+     if(k>4.5 && k<5.5){
+       float gleam=.5+.5*sin(28.*p.x+3.*sin(5.*p.z));
+       bounce+=vec3(.28,.35,.34)*gleam;
+     }
+   }
+   gl_FragColor=vec4(bounce*mood*c*(light+.35*pattern)*grainTint*occlusion,1.);}`});
   scene.add(new THREE.Mesh(g,mat));return {scene,solids};
 }

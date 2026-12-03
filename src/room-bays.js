@@ -39,7 +39,7 @@ function interior(name) {
   const pos = mesh.attributes.position, uv = mesh.attributes.uv;
   for (let i=0; i<pos.count; i++) {
     const u=uv.getX(i), v=1-uv.getY(i);
-    const z=distanceInPhoto(name,u,v);
+    const z=distanceInPhoto(name,u,v)*1.65;
     const spread=1+z/3.3;
     pos.setXYZ(i,(u-.5)*2.7*spread,(.5-v)*1.8*spread,-z);
   }
@@ -206,7 +206,7 @@ export function createRoomBays(redraw) {
     const img=new Image();
     img.onload=()=>{
       room.poster=new THREE.Texture(img);room.poster.needsUpdate=true;
-      uniforms.photo.value=room.poster;facade.visible=true;dirty=true;redraw();
+      uniforms.photo.value=room.poster;facade.visible=true;dirty=true;redraw(room.poster);
     };
     img.src=new URL('../assets/rooms/'+name+'.webp',import.meta.url).href;
   }
@@ -214,9 +214,10 @@ export function createRoomBays(redraw) {
   let route=[];
   function landingRoute(name) {
     const upper=name==='hokage'||name==='ishine';
-    return [[upper?6.93:6.65,upper?-1.56:-.61,3.36,1.49],
-            [upper?5.91:5.42,upper?-1.21:-.50,2.92,1.57],
-            [upper?4.45:4.06,upper?-.47:.07,2.92,1.57],
+    const ishine=name==='ishine';
+    return [[upper?6.66:6.65,upper?-1.12:-.61,ishine?3.59:name==='hokage'?2.24:3.36,ishine?1.36:name==='hokage'?1.74:1.49],
+            [upper?5.59:5.42,upper?-.61:-.50,ishine?3.08:2.84,1.57],
+            [upper?4.42:4.06,upper?-.15:.07,2.92,1.57],
             [2.75,.08,2.92,1.47],[1.52,.08,2.94,.88],[.48,.08,3.25,.13]];
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -228,7 +229,7 @@ export function createRoomBays(redraw) {
     const frame=phase.sample(performance.now(),reduced.matches);
     [x,eyeY,z,pan]=frame.pose;
     const upper=selected.name==='ishine'||selected.name==='hokage';
-    tilt=(upper?.245:.055)*smooth(x,2.80,5.55)*(finish?-1:1);
+    tilt=(upper?.32:.055)*smooth(x,2.80,5.55)*(finish?-1:1);
     dirty=true;
     if(frame.done){phase=null;if(!finish)document.querySelector('#room-visit')?.classList.add('arrived');const cb=finish;finish=null;if(cb)queueMicrotask(cb);}
   }
@@ -252,11 +253,11 @@ export function createRoomBays(redraw) {
     ensure();const room=rooms.get(name);
     if(!room)return;
     if(room.interior)return room;
-    room.interior=buildInterior(name,()=>{dirty=true;redraw();});
+    room.interior=buildInterior(name,texture=>{dirty=true;redraw(texture);});
     room.interior.scene.visible=false;closeup.add(room.interior.scene);
     const image=new Image();
     image.onload=()=>{const map=new THREE.Texture(image);map.minFilter=THREE.LinearFilter;
-      map.generateMipmaps=false;map.needsUpdate=true;room.uniforms.motion.value=map;dirty=true;redraw();};
+      map.generateMipmaps=false;map.needsUpdate=true;room.uniforms.motion.value=map;dirty=true;redraw(map);};
     image.src=new URL('../assets/rooms/'+name+'-motion.webp',import.meta.url).href;
     return room;
   }
@@ -340,7 +341,7 @@ export function createRoomBays(redraw) {
       if(turning){
         const now=performance.now();
         turning.elapsed+=turning.previous===null?0:Math.min(48,now-turning.previous);turning.previous=now;
-        const t=reduced.matches?1:Math.min(1,turning.elapsed/520);
+        const t=reduced.matches?1:Math.min(1,turning.elapsed/820);
         turnFraction=turning.from+(turning.to-turning.from)*t*t*(3-2*t);dirty=true;
         if(t===1){turning.done?.();turning=null;}
       }

@@ -1038,15 +1038,16 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   // felt while scrolling. Once the scene is running, new images go up one per frame, ahead of use.
   const uploads = [];
   const nextTick = (fn) => (document.hidden ? setTimeout(fn, 16) : requestAnimationFrame(() => fn()));
+  let uploadsPaused=false;
   function pumpUploads() {
-    if(boarding || roomBays.active){nextTick(pumpUploads);return;}
+    if(boarding || roomBays.active){uploadsPaused=true;return;}
     const job = uploads.shift();
     if (job) { if (!contextLost) renderer.initTexture(job.texture); job.done(job.texture); }
     if (uploads.length) nextTick(pumpUploads);
   }
   function warm(texture) {
     if (!ready || !moving) return Promise.resolve(texture);   // 第一張畫面與靜止模式：不必等
-    return new Promise((done) => { uploads.push({ texture, done }); if (uploads.length === 1) nextTick(pumpUploads); });
+    return new Promise((done) => { uploads.push({ texture, done }); if (uploads.length === 1 && !uploadsPaused) nextTick(pumpUploads); });
   }
   function auxiliarySize(image) {
     // Edge softness and lamp streaks describe the scene, independent of the master plate resolution.
@@ -1832,15 +1833,18 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     return !holdingRight && side?.active && side.mesh && (!light.on || side.layerTex) ? side : st;
   }
 
-  let landingFrame=null,boarding=false,captured=false;
+  let landingFrame=null,boarding=false,captured=false,inRoomSection=false,captureTime=-Infinity,captureScroll=0;
   function prepareCapture(){
     if(landingFrame && landingFrame.width===canvas.width && landingFrame.height===canvas.height)return;
-    landingFrame?.dispose();
+    landingFrame?.dispose();captureTime=-Infinity;
     landingFrame=new THREE.WebGLRenderTarget(canvas.width,canvas.height,{depthBuffer:false});
     renderer.initRenderTarget(landingFrame);
     renderer.setRenderTarget(null);
   }
-  const roomBays = createRoomBays(() => { if (ready && !moving) render(); });
+  const roomBays=createRoomBays(texture=>{
+    if(texture&&!contextLost&&!roomBays.active&&!boarding)renderer.initTexture(texture);
+    if(ready&&!moving)render();
+  });
   function render() {
     if (!ready || !set) return;
     if (roomBays.active) { roomBays.drawRoom(renderer, camera.aspect); return; }
@@ -1967,9 +1971,11 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     api.flies = +flyA.toFixed(2);
 
     if (rain.k > 0.01 && !dbgCam && shared.uView.value < 0.5) { rainMat.uniforms.uRain.value = rain.k; fsMesh.material = rainMat; renderer.render(fsScene, fsCam); }
-    if(boarding && !captured){
+    // Copy a recent canal frame on the GPU while the card is visible. The
+    // interaction can then freeze the boat without a synchronous canal render.
+    if((boarding&&!captured)||(landingFrame&&inRoomSection&&performance.now()-captureTime>180)){
       renderer.copyFramebufferToTexture(landingFrame.texture);
-      captured=true;
+      captured=true;captureTime=performance.now();captureScroll=scrollY;
     }
     stats.frames++;
   }
@@ -2179,23 +2185,30 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
         }).catch(()=>{room.warmed=false;});
       }
     },
+    setRoomSectionVisible(visible){inRoomSection=visible;},
     beginBoarding(){
       prepareCapture();
-      boarding=true;captured=false;
-      if(!moving)render();
+      boarding=true;captured=performance.now()-captureTime<400 && Math.abs(scrollY-captureScroll)<24;
+      if(!moving&&!captured)render();
     },
     enterRoom(name, video) {
       if(!captured)render();
       roomBays.enter(name,video,landingFrame);
       boarding=false;
-      if(mobileBudget())renderer.setPixelRatio(Math.min(quality.pr,.85));
-      render();
+      const ratio=mobileBudget()?Math.min(quality.pr,.85):quality.pr;
+      if(Math.abs(renderer.getPixelRatio()-ratio)>.01)renderer.setPixelRatio(ratio);
+      if(!moving)render();
     },
     turnToCanal(){return roomBays.turnToCanal();},
     walkRoom(f,s){const exit=roomBays.walk(f,s);if(!moving) render();return exit;},
     departRoom(cb){roomBays.depart(cb);if(!moving)render();},
     aimRoom(x,y) { roomBays.aim(x,y); if (!moving) render(); },
-    leaveRoom() { boarding=false;captured=false;roomBays.leave(); renderer.setPixelRatio(quality.pr); render(); },
+    leaveRoom() {
+      boarding=false;captured=false;roomBays.leave();
+      if(uploadsPaused){uploadsPaused=false;if(uploads.length)nextTick(pumpUploads);}
+      if(Math.abs(renderer.getPixelRatio()-quality.pr)>.01)renderer.setPixelRatio(quality.pr);
+      render();
+    },
     pointer, speed: 0, onDrip: null, station: null, blend: 0, leg: 0, noSnap: false,
     setProgress(p) { prog = p; },
     setCovered(v) { if (v !== covered) resetFrameTimes(); covered = v; },
