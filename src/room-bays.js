@@ -1,5 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 
+import { buildInterior } from './room-interiors.js';
+
 // Facade positions use build_street.py's canal coordinate system, in metres.
 const bays = [
   ['funami', -1, 2.26, -9.4], ['hokage', 1, 4.38, -13.5],
@@ -86,12 +88,12 @@ export function createRoomBays(redraw) {
       gl_FragColor=vec4(col+(grain-.5)*.014,1.);
     }`});
   const lining=new THREE.Scene();
-  for(const [x,y,w,h] of [[-4,0,5.1,16],[4,0,5.1,16],[0,4.99,3,8],[0,-4.99,3,8]]) {
+  for(const [x,y,w,h] of [[-2.19,.1,1.49,3],[2.19,.1,1.49,3],[0,1.31,3,.65],[0,-1.19,3,.4]]) {
     const face=new THREE.PlaneGeometry(w,h);face.translate(x,y,-.12);
     lining.add(new THREE.Mesh(face,plaster));
   }
   for(const [y,z] of [[1.85,-.09],[-1.33,-.075]]) {
-    const rail=new THREE.Mesh(unit,timber);rail.scale.set(12,.08,.12);
+    const rail=new THREE.Mesh(unit,timber);rail.scale.set(5.86,.08,.12);
     rail.position.set(0,y,z);lining.add(rail);
   }
   closeup.add(lining);
@@ -139,6 +141,44 @@ export function createRoomBays(redraw) {
     };
     img.src=new URL('../assets/rooms/'+name+'.webp',import.meta.url).href;
   }
+  let x=0,z=3.3,eyeY=.08, phase=null, clock=0, finish=null;
+  let route=[];
+  function landingRoute(name) {
+    const upper=name==='hokage'||name==='ishine';
+    return [[upper?7.7:6.65,upper?-2.36:-.61,2.0,1.04],
+            [upper?6.55:5.42,upper?-2.14:-.50,2.92,1.57],
+            [upper?4.87:4.06,upper?-1.02:.07,2.92,1.57],
+            [2.75,.08,2.92,1.47],[1.52,.08,2.94,.88],[.48,.08,3.25,.13]];
+  }
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function clearAt(nx,nz) {
+    return nx>=-2.60 && nx<=2.60 && nz>=.32 && nz<=5.05 &&
+      !selected.interior.solids.some(([a,b,c,d])=>nx>a-.19 && nx<b+.19 && nz>c-.19 && nz<d+.19);
+  }
+  function stepRoute() {
+    const t=reduced.matches?1:Math.min(1,(performance.now()-clock)/phase.duration);
+    const f=t*t*(3-2*t)*(phase.points.length-1), i=Math.min(Math.floor(f),phase.points.length-2);
+    const a=phase.points[i],b=phase.points[i+1],u=f-i;
+    x=a[0]+(b[0]-a[0])*u;eyeY=a[1]+(b[1]-a[1])*u;z=a[2]+(b[2]-a[2])*u;
+    pan=a[3]+Math.atan2(Math.sin(b[3]-a[3]),Math.cos(b[3]-a[3]))*u;
+    dirty=true;
+    if(t===1){phase=null;const cb=finish;finish=null;if(cb)queueMicrotask(cb);}
+  }
+  // Find a short path back to the door without walking through the bed or tub.
+  function pathToDoor(){
+    const queue=[[x,z,null]],seen=new Set();let end=null;
+    for(let j=0;j<queue.length;j++){
+      const node=queue[j],[px,pz]=node;
+      if(Math.hypot(px-2.45,pz-2.92)<.32){end=node;break;}
+      for(const [dx,dz] of [[.24,0],[0,-.24],[0,.24],[-.24,0]]){
+        const nx=px+dx,nz=pz+dz,key=Math.round(nx/.24)+','+Math.round(nz/.24);
+        if(!seen.has(key)&&clearAt(nx,nz)){seen.add(key);queue.push([nx,nz,node]);}
+      }
+    }
+    const path=[];while(end){path.unshift(end);end=end[2];}
+    return path.filter((p,i)=>i===0||i===path.length-1||
+      (Math.abs(path[i+1][0]-p[0])>.1)!==(Math.abs(p[0]-path[i-1][0])>.1)).map(([px,pz])=>[px,.08,pz,-1.57]);
+  }
   function ensure() { if (!rooms.size) bays.forEach(build); }
   return {
     drawStreet(renderer,camera,brightness) {
@@ -146,10 +186,15 @@ export function createRoomBays(redraw) {
       for (const r of rooms.values()) r.uniforms.light.value=brightness;
       renderer.render(street,camera);
     },
-    enter(name, video) {
+    enter(name, video, backdrop) {
       ensure(); selected=rooms.get(name);
       if (!selected) return;
-      selected.group.visible=true;pan=tilt=0;dirty=true;
+      if(!selected.interior){selected.interior=buildInterior(name,()=>{dirty=true;redraw();});closeup.add(selected.interior.scene);}
+      selected.interior.scene.visible=true;
+      if(backdrop){closeup.background=new THREE.Texture(backdrop);closeup.background.needsUpdate=true;}
+      route=landingRoute(name);const last=route[route.length-1];[x,eyeY,z,pan]=last;tilt=0;
+      phase=reduced.matches?null:{points:route,duration:2600};clock=performance.now();finish=null;
+      selected.group.visible=true;dirty=true;
       selected.video=video;
       if (video) {
         selected.live=new THREE.Texture(video);
@@ -162,24 +207,41 @@ export function createRoomBays(redraw) {
       selected.uniforms.photo.value=selected.poster || null;
       selected.live?.dispose();
       selected.live=selected.video=null;
+      phase=null;finish=null;selected.interior.scene.visible=false;
+      closeup.background?.dispose();closeup.background=null;
       selected.group.visible=false;
       selected=null;
     },
-    aim(x,y) { dirty=true;pan=clamp(x,-1,1); tilt=clamp(y,-1,1); },
+    aim(dx,dy) { if(phase)return;dirty=true;pan+=dx;tilt=clamp(tilt+dy,-1.05,.88); },
+    walk(forward,side) {
+      if(!selected||phase)return;
+      const nx=x-forward*Math.sin(pan)+side*Math.cos(pan);
+      const nz=z-forward*Math.cos(pan)-side*Math.sin(pan);
+      if(clearAt(nx,z))x=nx;
+      if(clearAt(x,nz))z=nz;
+      dirty=true;
+      return nx>2.60 && z>2.4 && z<3.4;
+    },
+    depart(cb) {
+      if(reduced.matches){cb();return;}
+      if(finish)return;
+      const reverse=route.slice(0,4).reverse().map(([a,b,c])=>[a,b,c,-1.57]);
+      const points=[[x,eyeY,z,pan],...(phase?[]:pathToDoor()),...reverse];
+      if(phase){const index=Math.min(3,Math.max(0,route.findIndex(p=>p[0]<=x)));points.splice(1,points.length-1,...route.slice(0,index+1).reverse());}
+      phase={points,duration:Math.min(3400,1250+points.length*145)};clock=performance.now();finish=cb;dirty=true;
+    },
     get active() {return Boolean(selected);},
     drawRoom(renderer,aspect) {
       if (selected.video?.readyState >= 2 && selected.lastTime !== selected.video.currentTime) {
         dirty=true;selected.uniforms.photo.value=selected.live;selected.live.needsUpdate=true;selected.lastTime=selected.video.currentTime;
       }
+      if(phase)stepRoute();
       if (!dirty && lens.aspect===aspect) return;
       dirty=false;haze.value=0;selected.uniforms.light.value=1;
       lens.aspect=aspect;
-      const distance=3.3;
-      // Keep the whole opening inside even a portrait screen. Moving closer on
-      // wide screens reveals the timber returns at the peripheral viewing angles.
-      lens.fov=2*Math.atan(Math.max(1.17,1.43/aspect)/distance)*180/Math.PI;
-      lens.position.set(pan*.39,tilt*.20,distance);
-      lens.lookAt(0,0,-.6); lens.updateProjectionMatrix();
+      lens.fov=aspect<.8?72:65;
+      lens.position.set(x,eyeY,z);
+      lens.lookAt(x-Math.sin(pan)*Math.cos(tilt),eyeY+Math.sin(tilt),z-Math.cos(pan)*Math.cos(tilt)); lens.updateProjectionMatrix();
       renderer.clear();renderer.render(closeup,lens);
     },
   };

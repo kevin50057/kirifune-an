@@ -443,7 +443,9 @@
 
 <dialog id="room-visit" aria-labelledby="visit-name" aria-describedby="visit-help">
   <div class="visit-bar"><h2 id="visit-name"></h2><form method="dialog"><button type="submit" autofocus>回到船上</button></form></div>
-  <p id="visit-help">左右拖曳或使用方向鍵，從窗邊看運河。</p>
+  <div class="walk-tools"><div class="walk-pad" role="group" aria-label="室內移動">
+    <button type="button" data-walk="w" aria-label="向前走">↑</button><button type="button" data-walk="a" aria-label="向左移動">←</button><button type="button" data-walk="s" aria-label="向後走">↓</button><button type="button" data-walk="d" aria-label="向右移動">→</button></div>
+  <p id="visit-help">拖曳環顧，按住箭頭走動。鍵盤用 WASD 移動、方向鍵轉頭。</p></div>
 </dialog>
 <dialog class="boat-photos" id="boat-photos" aria-labelledby="boat-photos-title">
   <div class="photo-heading">

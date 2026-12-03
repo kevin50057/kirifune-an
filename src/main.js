@@ -54,44 +54,79 @@ const canal = await startCanal();
 window.__canal = canal;
 if (canal && typeof HTMLDialogElement !== 'undefined') {
   const visit = $('#room-visit');
-  let offsetX=0, offsetY=0, lastPoint=null;
+  let lastPoint=null;
   for (const element of document.querySelectorAll('[data-room-scene]')) {
     const button=document.createElement('button');
     button.type='button'; button.className='visit-room';
-    button.textContent='走到窗邊'; button.setAttribute('aria-label','走到'+element.dataset.roomTitle+'的窗邊');
+    button.textContent='靠岸入房'; button.setAttribute('aria-label','靠岸進入'+element.dataset.roomTitle);
     button.setAttribute('aria-haspopup','dialog');
     element.after(button);
     button.addEventListener('click', () => {
       $('#visit-name').textContent=element.dataset.roomTitle;
-      offsetX=offsetY=0; lastPoint=null;
+      lastPoint=null;
       visit.dataset.room=element.dataset.roomScene;
       visit.showModal();
       document.body.classList.add('visiting-room');
       document.dispatchEvent(new Event('roomvisit'));
-      canal.enterRoom(visit.dataset.room,element.querySelector('video'));
+      riverView=canal.enterRoom(visit.dataset.room,element.querySelector('video'));
+      dissolve(1,0);
     });
   }
   const aim=(dx,dy)=>{
-    offsetX=Math.max(-1,Math.min(1,offsetX+dx));offsetY=Math.max(-1,Math.min(1,offsetY+dy));
-    canal.aimRoom(offsetX,offsetY);
+    canal.aimRoom(-dx,dy);
   };
   visit.addEventListener('pointerdown', e=>{
-    if(e.target.closest('button') || !e.isPrimary) return;
-    lastPoint=[e.clientX,e.clientY];visit.setPointerCapture(e.pointerId);
+    if(e.target.closest('button') || lastPoint) return;
+    lastPoint=[e.clientX,e.clientY,e.pointerId];visit.setPointerCapture(e.pointerId);
   });
   visit.addEventListener('pointermove',e=>{
-    if (!lastPoint || !e.isPrimary) return;
+    if (!lastPoint || lastPoint[2]!==e.pointerId) return;
     aim((lastPoint[0]-e.clientX)/155,(e.clientY-lastPoint[1])/180);
-    lastPoint=[e.clientX,e.clientY];
+    lastPoint=[e.clientX,e.clientY,e.pointerId];
   });
-  visit.addEventListener('lostpointercapture',()=>{lastPoint=null;});
+  visit.addEventListener('lostpointercapture',e=>{if(lastPoint?.[2]===e.pointerId)lastPoint=null;});
   canvas.addEventListener('webglcontextlost',()=>{if(visit.open) visit.close();});
+  let riverView;
+  function dissolve(from,to){
+    if(!riverView || mqReduce.matches)return Promise.resolve();
+    const overlay=document.createElement('canvas');
+    overlay.className='landing-blend';overlay.width=riverView.width;overlay.height=riverView.height;
+    overlay.getContext('2d').drawImage(riverView,0,0);visit.prepend(overlay);
+    const animation=overlay.animate([{opacity:from},{opacity:to}],{duration:420,fill:'both',easing:'ease-in-out'});
+    return animation.finished.catch(()=>{}).finally(()=>overlay.remove());
+  }
+  const keys=new Set();
+  let walking=0,previous=0;
+  function stop(){keys.clear();cancelAnimationFrame(walking);walking=0;}
+  function depart(){stop();canal.departRoom(()=>dissolve(0,1).then(()=>{if(visit.open)visit.close();}));}
+  function move(length){
+    const f=Number(keys.has('w'))-Number(keys.has('s')),s=Number(keys.has('d'))-Number(keys.has('a'));
+    const norm=Math.hypot(f,s)||1;
+    if(canal.walkRoom(f*length/norm,s*length/norm))depart();
+  }
+  function advance(now){
+    walking=0;if(!keys.size||!visit.open||document.hidden)return;
+    move(Math.min(.05,(now-previous)/1000)*1.55);previous=now;
+    if(keys.size)walking=requestAnimationFrame(advance);
+  }
+  function press(key){keys.add(key);if(!walking){previous=performance.now();move(.055);walking=requestAnimationFrame(advance);}}
+  visit.querySelector('form').addEventListener('submit',e=>{e.preventDefault();depart();});
+  visit.addEventListener('cancel',e=>{e.preventDefault();depart();});
+  window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
+  for(const btn of visit.querySelectorAll('[data-walk]')){
+    btn.addEventListener('pointerdown',e=>{btn.setPointerCapture(e.pointerId);press(btn.dataset.walk);});
+    btn.addEventListener('lostpointercapture',()=>keys.delete(btn.dataset.walk));
+    btn.addEventListener('click',e=>{if(e.detail===0){keys.add(btn.dataset.walk);move(.22);keys.delete(btn.dataset.walk);}});
+  }
+  visit.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
   visit.addEventListener('keydown', e=>{
+    const key=e.key.toLowerCase();
+    if(['w','a','s','d'].includes(key)){e.preventDefault();if(!e.repeat)press(key);return;}
     const step={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,.2],ArrowDown:[0,-.2]}[e.key];
     if(step){e.preventDefault();aim(...step);}
   });
   visit.addEventListener('close',()=>{
-    canal.leaveRoom();document.body.classList.remove('visiting-room');
+    stop();riverView=null;canal.leaveRoom();document.body.classList.remove('visiting-room');
     document.dispatchEvent(new Event('roomvisit'));
   });
 }
