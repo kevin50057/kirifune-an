@@ -1,3 +1,4 @@
+import { cameraPath } from './camera-path.js';
 import * as THREE from '../vendor/three.module.min.js';
 
 import { buildInterior } from './room-interiors.js';
@@ -49,6 +50,26 @@ function interior(name) {
 export function createRoomBays(redraw) {
   const street = new THREE.Scene(), closeup = new THREE.Scene();
   const lens = new THREE.PerspectiveCamera(36,1,.05,25);
+  // Pass through the shade of the eaves, keeping the boat and the timber
+  // opaque. The midpoint hides the change between the two camera spaces.
+  const turnScene=new THREE.Scene(),turnCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const turn={photo:{value:null},progress:{value:0}};
+  turnScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,depthTest:false,uniforms:turn,
+    vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`uniform sampler2D photo;uniform float progress;varying vec2 st;
+      void main(){
+        vec3 shade=vec3(.102,.087,.072);
+        vec2 uv=.5+(st-.5)*(1.-.045*progress);
+        vec3 boat=texture2D(photo,uv).rgb;
+        gl_FragColor=vec4(mix(boat,shade,smoothstep(0.,.48,progress)),
+                          1.-smoothstep(.48,1.,progress));
+      }`
+  })));
+  let turning=null,turnFraction=1;
+  function startTurn(to,done){
+    turning={from:turnFraction,to,elapsed:0,previous:null,done};
+  }
   const rooms = new Map();
   let selected = null, pan = 0, tilt = 0, dirty = true;
   const vertexShader = `varying vec2 vUv; varying vec3 vLocal; varying vec3 vEye;
@@ -99,14 +120,29 @@ export function createRoomBays(redraw) {
   closeup.add(lining);
   function build([name,side,height,z]) {
     const group=new THREE.Scene();
-    const uniforms={photo:{value:null},light:{value:1},haze};
+    const uniforms={photo:{value:null},motion:{value:null},phase:{value:-1},inside:{value:0},light:{value:1},haze};
     const material=new THREE.ShaderMaterial({vertexShader,uniforms,fragmentShader:`
-      varying vec2 vUv; varying vec3 vLocal; varying vec3 vEye; uniform sampler2D photo;uniform float light;uniform float haze;
+      varying vec2 vUv; varying vec3 vLocal; varying vec3 vEye; uniform sampler2D motion; uniform float phase;
+      vec3 frameDelta(float frame,vec2 uv){
+        float i=mod(frame,24.);
+        vec2 cell=vec2(mod(i,4.),5.-floor(i/4.));
+        return texture2D(motion,(cell*vec2(196.,132.)+2.+uv*vec2(192.,128.))/vec2(784.,792.)).rgb;
+      }
+      uniform sampler2D photo;uniform float light;uniform float haze;uniform float inside;
       void main(){
         if(vEye.z<.01) discard;
         vec2 opening=mix(vLocal.xy,vEye.xy,-vLocal.z/(vEye.z-vLocal.z));
         if(abs(opening.x)>1.35 || abs(opening.y)>.9) discard;
-        gl_FragColor=vec4(mix(texture2D(photo,vUv).rgb*light,vec3(.34,.286,.285),haze),1.);
+        vec2 uv=vUv;
+        if(inside>.5){
+          ${name==='asamoya'?'uv=vec2(.666,.547)+vUv*vec2(.328,.194);':name==='hokage'?'uv=vec2(.485,.15)+vUv*vec2(.46,.69);':name==='funami'?'uv=vec2(.22,.12)+vUv*vec2(.765,.85);':''}
+        }
+        vec3 view=texture2D(photo,uv).rgb;
+        if(phase>=0.){
+          vec3 offset=mix(frameDelta(floor(phase),uv),frameDelta(floor(phase)+1.,uv),fract(phase));
+          view+=(offset-vec3(128./255.))*.25;
+        }
+        gl_FragColor=vec4(mix(view*light,vec3(.34,.286,.285),haze),1.);
       }`});
     const view=new THREE.Mesh(interior(name),material);
     group.add(view);
@@ -122,6 +158,14 @@ export function createRoomBays(redraw) {
       beam(sign*1.41,0,-.12,.13,2.02,.42);
       beam(0,sign*.965,-.12,2.92,.14,.42);
     }
+    if(name==='asamoya'){
+      for(const x of [-.84,.81])beam(x,0,.09,.050,1.84,.11);
+      beam(0,.47,.08,2.72,.035,.09);
+    } else if(name==='funami'){
+      beam(-1.03,0,.075,.065,1.86,.12);
+    } else if(name==='ishine'){
+      beam(0,-.59,.08,2.72,.054,.10);
+    }
     beam(0,-1.06,.035,3.02,.09,.32);
     const frame=new THREE.BufferGeometry();
     frame.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -131,6 +175,31 @@ export function createRoomBays(redraw) {
     const facade=group.clone();facade.position.set(side*3.53,height,z);
     facade.rotation.y=-side*Math.PI/2;facade.scale.set(.82,.82,.115);
     facade.visible=false;street.add(facade);
+    if(name==='hokage'){
+      // A deep circular reveal hides the corners of the photographic plate.
+      // Connect a circle to its enclosing rectangle along forty radial lines.
+      const pos=[],shade=[];
+      const face=(a,b,c,tone)=>{pos.push(...a,...b,...c);shade.push(tone,tone,tone);};
+      const ring=(angle,r,d)=>[Math.cos(angle)*r,Math.sin(angle)*r,d];
+      const outer=angle=>{
+        const x=Math.cos(angle),y=Math.sin(angle);
+        const t=Math.min(1.41/Math.abs(x),.97/Math.abs(y));
+        return [t*x,t*y,.12];
+      };
+      for(let i=0;i<48;i++){
+        const a=i*Math.PI/24,b=(i+1)*Math.PI/24;
+        const sections=[[outer(a),outer(b),ring(a,.88,.12),ring(b,.88,.12),.79],
+          [ring(a,.88,.12),ring(b,.88,.12),ring(a,.81,.17),ring(b,.81,.17),.96],
+          [ring(a,.81,.17),ring(b,.81,.17),ring(a,.81,-.09),ring(b,.81,-.09),.47+.17*Math.sin(a)]];
+        for(const [u,v,w,q,t] of sections){face(u,v,w,t);face(v,q,w,t);}
+      }
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      g.setAttribute('tone',new THREE.Float32BufferAttribute(shade,1));
+      group.add(new THREE.Mesh(g,new THREE.ShaderMaterial({side:THREE.DoubleSide,
+        vertexShader:`attribute float tone;varying float light;varying vec2 xy;void main(){xy=position.xy;light=tone;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying float light;varying vec2 xy;void main(){float grain=.98+.02*sin(xy.y*117.+2.*sin(xy.x*3.));
+          gl_FragColor=vec4(vec3(.38,.25,.15)*light*grain,1.);}` })));
+    }
     group.visible=false;closeup.add(group);
     const room={name,group,facade,uniforms};
     rooms.set(name,room);
@@ -141,13 +210,13 @@ export function createRoomBays(redraw) {
     };
     img.src=new URL('../assets/rooms/'+name+'.webp',import.meta.url).href;
   }
-  let x=0,z=3.3,eyeY=.08, phase=null, clock=0, finish=null;
+  let x=0,z=3.3,eyeY=.08, phase=null, finish=null;
   let route=[];
   function landingRoute(name) {
     const upper=name==='hokage'||name==='ishine';
-    return [[upper?7.7:6.65,upper?-2.36:-.61,2.0,1.04],
-            [upper?6.55:5.42,upper?-2.14:-.50,2.92,1.57],
-            [upper?4.87:4.06,upper?-1.02:.07,2.92,1.57],
+    return [[upper?6.93:6.65,upper?-1.56:-.61,3.36,1.49],
+            [upper?5.91:5.42,upper?-1.21:-.50,2.92,1.57],
+            [upper?4.45:4.06,upper?-.47:.07,2.92,1.57],
             [2.75,.08,2.92,1.47],[1.52,.08,2.94,.88],[.48,.08,3.25,.13]];
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -156,13 +225,12 @@ export function createRoomBays(redraw) {
       !selected.interior.solids.some(([a,b,c,d])=>nx>a-.19 && nx<b+.19 && nz>c-.19 && nz<d+.19);
   }
   function stepRoute() {
-    const t=reduced.matches?1:Math.min(1,(performance.now()-clock)/phase.duration);
-    const f=t*t*(3-2*t)*(phase.points.length-1), i=Math.min(Math.floor(f),phase.points.length-2);
-    const a=phase.points[i],b=phase.points[i+1],u=f-i;
-    x=a[0]+(b[0]-a[0])*u;eyeY=a[1]+(b[1]-a[1])*u;z=a[2]+(b[2]-a[2])*u;
-    pan=a[3]+Math.atan2(Math.sin(b[3]-a[3]),Math.cos(b[3]-a[3]))*u;
+    const frame=phase.sample(performance.now(),reduced.matches);
+    [x,eyeY,z,pan]=frame.pose;
+    const upper=selected.name==='ishine'||selected.name==='hokage';
+    tilt=(upper?.245:.055)*smooth(x,2.80,5.55)*(finish?-1:1);
     dirty=true;
-    if(t===1){phase=null;const cb=finish;finish=null;if(cb)queueMicrotask(cb);}
+    if(frame.done){phase=null;if(!finish)document.querySelector('#room-visit')?.classList.add('arrived');const cb=finish;finish=null;if(cb)queueMicrotask(cb);}
   }
   // Find a short path back to the door without walking through the bed or tub.
   function pathToDoor(){
@@ -180,7 +248,39 @@ export function createRoomBays(redraw) {
       (Math.abs(path[i+1][0]-p[0])>.1)!==(Math.abs(p[0]-path[i-1][0])>.1)).map(([px,pz])=>[px,.08,pz,-1.57]);
   }
   function ensure() { if (!rooms.size) bays.forEach(build); }
+  function prepare(name){
+    ensure();const room=rooms.get(name);
+    if(!room)return;
+    if(room.interior)return room;
+    room.interior=buildInterior(name,()=>{dirty=true;redraw();});
+    room.interior.scene.visible=false;closeup.add(room.interior.scene);
+    const image=new Image();
+    image.onload=()=>{const map=new THREE.Texture(image);map.minFilter=THREE.LinearFilter;
+      map.generateMipmaps=false;map.needsUpdate=true;room.uniforms.motion.value=map;dirty=true;redraw();};
+    image.src=new URL('../assets/rooms/'+name+'-motion.webp',import.meta.url).href;
+    return room;
+  }
   return {
+    prepare,
+    warm(renderer,room,backdrop){
+      // A tiny offscreen draw also uploads geometry and textures. Compiling
+      // a hidden subtree alone leaves that work until the first visible frame.
+      const previous=renderer.getRenderTarget();
+      const target=new THREE.WebGLRenderTarget(4,4);
+      const camera=new THREE.PerspectiveCamera(72,.6,.05,25);
+      camera.position.set(.5,.08,3.25);camera.lookAt(0,0,0);
+      const interior=room.interior.scene;
+      try{
+        renderer.setRenderTarget(target);
+        interior.visible=room.group.visible=true;
+        room.group.background=backdrop.texture;
+        renderer.render(interior,camera);renderer.render(room.group,camera);
+        turn.photo.value=backdrop.texture;renderer.render(turnScene,turnCamera);
+      }finally{
+        interior.visible=room.group.visible=false;room.group.background=null;
+        turn.photo.value=null;renderer.setRenderTarget(previous);target.dispose();
+      }
+    },
     drawStreet(renderer,camera,brightness) {
       ensure();haze.value=.24;
       for (const r of rooms.values()) r.uniforms.light.value=brightness;
@@ -189,26 +289,27 @@ export function createRoomBays(redraw) {
     enter(name, video, backdrop) {
       ensure(); selected=rooms.get(name);
       if (!selected) return;
-      if(!selected.interior){selected.interior=buildInterior(name,()=>{dirty=true;redraw();});closeup.add(selected.interior.scene);}
+      prepare(name);
       selected.interior.scene.visible=true;
-      if(backdrop){closeup.background=new THREE.Texture(backdrop);closeup.background.needsUpdate=true;}
+      selected.uniforms.inside.value=1;turn.photo.value=backdrop?.texture;closeup.background=backdrop?.texture||null;
+      turnFraction=reduced.matches?1:0;if(!reduced.matches)startTurn(1);
       route=landingRoute(name);const last=route[route.length-1];[x,eyeY,z,pan]=last;tilt=0;
-      phase=reduced.matches?null:{points:route,duration:2600};clock=performance.now();finish=null;
+      phase=reduced.matches?null:cameraPath(route,name==='hokage'||name==='ishine'?3300:2950);finish=null;
       selected.group.visible=true;dirty=true;
-      selected.video=video;
-      if (video) {
-        selected.live=new THREE.Texture(video);
-        selected.live.minFilter=THREE.LinearFilter;selected.live.generateMipmaps=false;
-        selected.lastTime=-1;
-      }
+      selected.animate=Boolean(video);
+      selected.origin=performance.now();
+      selected.lastTime=-1;
+    },
+    turnToCanal(){
+      if(reduced.matches)return Promise.resolve();
+      return new Promise(done=>startTurn(0,done));
     },
     leave() {
       if (!selected) return;
       selected.uniforms.photo.value=selected.poster || null;
-      selected.live?.dispose();
-      selected.live=selected.video=null;
+      selected.uniforms.phase.value=-1;selected.uniforms.inside.value=0;
       phase=null;finish=null;selected.interior.scene.visible=false;
-      closeup.background?.dispose();closeup.background=null;
+      closeup.background=null;turn.photo.value=null;turning=null;
       selected.group.visible=false;
       selected=null;
     },
@@ -227,22 +328,34 @@ export function createRoomBays(redraw) {
       if(finish)return;
       const reverse=route.slice(0,4).reverse().map(([a,b,c])=>[a,b,c,-1.57]);
       const points=[[x,eyeY,z,pan],...(phase?[]:pathToDoor()),...reverse];
-      if(phase){const index=Math.min(3,Math.max(0,route.findIndex(p=>p[0]<=x)));points.splice(1,points.length-1,...route.slice(0,index+1).reverse());}
-      phase={points,duration:Math.min(3400,1250+points.length*145)};clock=performance.now();finish=cb;dirty=true;
+      if(phase)points.splice(1,points.length-1,...phase.points.slice(0,phase.index+1).reverse());
+      phase=cameraPath(points,Math.min(3900,1600+points.length*165));finish=cb;dirty=true;
     },
     get active() {return Boolean(selected);},
     drawRoom(renderer,aspect) {
-      if (selected.video?.readyState >= 2 && selected.lastTime !== selected.video.currentTime) {
-        dirty=true;selected.uniforms.photo.value=selected.live;selected.live.needsUpdate=true;selected.lastTime=selected.video.currentTime;
-      }
+      const animate=selected.animate && !reduced.matches && !phase && Math.cos(pan)>0 && selected.uniforms.motion.value;
+      const frame=animate?Math.floor((performance.now()-selected.origin)*.024):-1;
+      if(frame!==selected.lastTime){dirty=true;selected.lastTime=frame;selected.uniforms.phase.value=frame<0?-1:(frame%144)/6;}
       if(phase)stepRoute();
+      if(turning){
+        const now=performance.now();
+        turning.elapsed+=turning.previous===null?0:Math.min(48,now-turning.previous);turning.previous=now;
+        const t=reduced.matches?1:Math.min(1,turning.elapsed/520);
+        turnFraction=turning.from+(turning.to-turning.from)*t*t*(3-2*t);dirty=true;
+        if(t===1){turning.done?.();turning=null;}
+      }
       if (!dirty && lens.aspect===aspect) return;
       dirty=false;haze.value=0;selected.uniforms.light.value=1;
       lens.aspect=aspect;
       lens.fov=aspect<.8?72:65;
       lens.position.set(x,eyeY,z);
-      lens.lookAt(x-Math.sin(pan)*Math.cos(tilt),eyeY+Math.sin(tilt),z-Math.cos(pan)*Math.cos(tilt)); lens.updateProjectionMatrix();
+      const viewPan=pan;
+      lens.lookAt(x-Math.sin(viewPan)*Math.cos(tilt),eyeY+Math.sin(tilt),z-Math.cos(viewPan)*Math.cos(tilt)); lens.updateProjectionMatrix();
       renderer.clear();renderer.render(closeup,lens);
+      if(turn.photo.value && turnFraction<1){
+        turn.progress.value=turnFraction;
+        renderer.render(turnScene,turnCamera);
+      }
     },
   };
 }

@@ -36,8 +36,10 @@ export function initRoomScenes() {
 
   function sync() {
     const visit = document.querySelector('#room-visit[open]');
-    const visibleRoom = visit ? rooms.find(r=>r.element.dataset.roomScene===visit.dataset.room) : active;
+    const visibleRoom = visit ? null : active;
     const automatic = !reduced.matches && !navigator.connection?.saveData;
+    if(visit){const selected=rooms.find(r=>r.element.dataset.roomScene===visit.dataset.room);
+      visit.dataset.animate=String(selected?.preference ?? automatic);}
     for (const room of rooms) {
       if (room === visibleRoom && !document.hidden && (room.preference ?? automatic)) {
         play(room);

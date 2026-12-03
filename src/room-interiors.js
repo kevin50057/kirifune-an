@@ -95,15 +95,42 @@ export function buildInterior(name,redraw) {
     vessel(-1.33,floor+.42,.73,[[.05,0],[.083,.06],[.062,.13],[.045,.14],[.035,.13]],quilt);
     if(name==='ishine')for(let i=0;i<3;i++)box(-2.51,floor+.09+i*.05,.50+i*.38,.46,.18+i*.1,.31,[.37,.40,.38],3,true);
   }
+  // The alcove and furniture cast soft contact shadows onto the tatami.
+  if(name==='funami'){
+    box(-.65,floor+.06,.74,.53,.12,.49,[.26,.31,.36],2,true);
+    box(-2.67,floor+.19,3.00,.34,.36,1.58,wood,1,true);
+    vessel(-2.64,floor+.38,3.62,[[.055,0],[.085,.12],[.059,.19],[.032,.22],[.03,.26],[.025,.24]],cedar);
+  } else if(name==='hokage'){
+    box(-2.60,floor+.16,2.93,.45,.31,1.55,wood,1,true);
+    vessel(-2.53,floor+.32,3.50,[[.07,0],[.11,.06],[.093,.16],[.048,.20],[.040,.22]],charcoal);
+    vessel(-2.52,floor+.53,3.50,[[.053,0],[.059,.13],[.043,.17],[.052,.18]],[.89,.65,.38]);
+  } else if(name==='ishine'){
+    box(-2.64,floor+.12,3.04,.41,.24,1.62,[.32,.31,.28],7,true);
+    vessel(-2.59,floor+.24,3.40,[[.12,0],[.16,.05],[.16,.12],[.11,.13],[0,.08]],[.30,.35,.31]);
+  } else {
+    for(let j=0;j<6;j++)box(-.43,floor+.061,1.45+j*.40,.37,.059,.37,[.50,.38,.26],1);
+    for(const x of [-1.78,-1.57])box(x,floor+.425,4.29,.17,.09,.26,paper,2);
+  }
+  // Support the hillside inn all the way down to the canal. At boat-eye
+  // height the foundation and pier piles occlude the opposite bank.
+  for(let row=0;row<7;row++){
+    for(let col=0;col<7;col++){
+      const start=Math.max(-.16,-.16+col*.91-(row%2)*.38);
+      const end=Math.min(5.48,-.16+(col+1)*.91-(row%2)*.38);
+      if(end>start)box(2.985,-1.56-row*.4,(start+end)/2,.24,.395,end-start-.008,[.285+.014*((col+row)%3),.285,.262],7);
+    }
+  }
   // Landing, treads and boat gunwale are real solids on the approach.
   const upstairs=name==='hokage'||name==='ishine';
   const count=upstairs?17:12, drop=upstairs?.15:.09;
   const level=i=>floor-Math.max(0,i-(upstairs?1:5))*drop;
   for(let i=0;i<count;i++){
     const h=level(i);
-    box(3.02+i*.22,h-.07,2.9,.224,.17,1.75,upstairs?[.40,.39,.37]:cedar,upstairs?3:1);
+    box(3.02+i*.22,h-.07,2.9,.224,.17,1.75,upstairs?[.40,.39,.37]:cedar,upstairs?7:1);
+    if(upstairs)box(3.11+i*.22,h+.013,2.90,.037,.024,1.72,[.52,.48,.41],7);
     for(const z of [1.96,3.86]){
-      if(i%4===0)box(3.02+i*.22,h+.29,z,.095,.92,.095,wood,1);
+      if(i%4===0){box(3.02+i*.22,h+.29,z,.095,.92,.095,wood,1);
+        box(3.02+i*.22,h-1.55,z,.14,3.12,.14,wood,1);}
       box(3.02+i*.22,h+.72,z,.231,.073,.074,cedar,1);
     }
   }
@@ -114,10 +141,17 @@ export function buildInterior(name,redraw) {
   for(let i=0;i<9;i++)for(const z of [.99,4.57])box(3.04,-1.16+i*.255,z,.075,.22,1.68,wood,1);
   for(let j=0;j<12;j++)box(3.045,1.16,2.23+j*.12,.095,.63,.039,cedar,1);
   box(3.13,1.58,2.9,.7,.11,2.18,wood,1);
+  if(name==='hokage'||name==='asamoya'){
+    const shade=name==='hokage'?[.96,.59,.26]:[.86,.80,.62];
+    const z=name==='hokage'?1.91:3.94;
+    box(3.31,1.12,z,.032,.78,.032,charcoal);
+    vessel(3.31,.32,z,[[.07,0],[.16,.08],[.205,.23],[.19,.39],[.10,.47],[.06,.48]],shade);
+    for(const y of [.33,.78])box(3.31,y,z,.22,.036,.22,wood,1);
+  }
   // A silk-mounted scroll hangs off the plaster. Its lower roller casts a thin shadow.
   box(-2.82,.19,2.89,.043,1.59,1.18,[.34,.30,.235],2);
   box(-2.77,-.63,2.89,.079,.074,1.31,wood,1);
-  const art=atlas('room-scrolls',redraw),finish=atlas('room-finishes',redraw);
+  const art=atlas('room-scrolls',redraw),finish=atlas('room-finishes',redraw),stone=atlas('landing-stone',redraw);
   const number=['funami','hokage','ishine','asamoya'].indexOf(name);
   const painting=new THREE.Mesh(new THREE.PlaneGeometry(1.02,1.02),new THREE.ShaderMaterial({
     uniforms:{sheet:art.tex,hasSheet:art.ready,origin:{value:new THREE.Vector2(number%2*.5,number<2?.5:0)}},
@@ -134,8 +168,8 @@ export function buildInterior(name,redraw) {
   }
   const g=new THREE.BufferGeometry();
   for(const [key,data,n] of [['position',positions,3],['normal',normals,3],['tint',colors,3],['kind',kinds,1]])g.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
-  const mat=new THREE.ShaderMaterial({uniforms:{surface:finish.tex,hasSurface:finish.ready},side:THREE.DoubleSide,vertexShader:`attribute vec3 tint;attribute float kind;varying vec3 p,c,n;varying float k;void main(){p=position;c=tint;n=normal;k=kind;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
-   uniform sampler2D surface;uniform float hasSurface;varying vec3 p,c,n;varying float k;
+  const mat=new THREE.ShaderMaterial({uniforms:{surface:finish.tex,hasSurface:finish.ready,stoneMap:stone.tex,hasStone:stone.ready},side:THREE.DoubleSide,vertexShader:`attribute vec3 tint;attribute float kind;varying vec3 p,c,n;varying float k;void main(){p=position;c=tint;n=normal;k=kind;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
+   uniform sampler2D surface,stoneMap;uniform float hasSurface,hasStone;varying vec3 p,c,n;varying float k;
    void main(){float weave=.5+.5*sin(115.*p.x+87.*p.y+4.*sin(p.z*17.))*sin(121.*p.z+55.*p.y);
    float grain=sin(p.z*33.+p.y*19.+2.2*sin(1.2*p.x+2.*p.z));
    float light=.72+.16*dot(n,normalize(vec3(-.45,.8,-.3)))+.16*exp(-.23*p.z);
@@ -151,7 +185,18 @@ export function buildInterior(name,redraw) {
    float grainValue=dot(tex,vec3(.3,.55,.15));
    float reference=tile.y>.1?(tile.x>.1?.66:.48):(tile.x>.1?.35:.76);
    float grainTint=mix(1.,clamp(grainValue/reference,.60,1.42),hasSurface*.86);
+   if(k>6.5){
+     vec2 tileUV=uv*vec2(1.3,1.7)+vec2(.23,.41);
+     vec2 st=1.-abs(mod(tileUV,2.)-1.);
+     float grit=textureGrad(stoneMap,st,dFdx(tileUV),dFdy(tileUV)).r;
+     grainTint=mix(1.,.60+.75*grit,hasStone);
+   }
    float occlusion=1.-.23*exp(-3.*max(p.y+1.38,0.))*(1.-abs(n.y));
+   if(n.y>.8 && p.y< -1.30 && p.x<2.85){
+     vec2 nearBed=max(abs(p.xz-vec2(-1.56,2.62))-vec2(.90,1.13),0.);
+     vec2 nearLamp=max(abs(p.xz-vec2(2.13,1.05))-.18,0.);
+     occlusion*=1.-.27*exp(-8.*length(nearBed))-.18*exp(-8.*length(nearLamp));
+   }
    gl_FragColor=vec4(c*(light+.35*pattern)*grainTint*occlusion,1.);}`});
   scene.add(new THREE.Mesh(g,mat));return {scene,solids};
 }
