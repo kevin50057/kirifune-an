@@ -87,8 +87,17 @@ export function initRoomScenes() {
       if (room.video.paused) room.requested = false;
       updateButton(room);
     });
-    room.button.addEventListener('click', () => {
-      room.preference = room.video.paused;
+    let playOnTap = null;
+    room.button.addEventListener('pointerdown', () => {
+      // Keep the action shown under the finger if Safari scrolls the focused
+      // control into view and visibility changes before the click arrives.
+      playOnTap = !room.element.classList.contains('playing');
+      room.button.focus({ preventScroll: true });
+    });
+    room.button.addEventListener('pointercancel', () => { playOnTap = null; });
+    room.button.addEventListener('click', event => {
+      room.preference = (event.detail && playOnTap !== null) ? playOnTap : !room.element.classList.contains('playing');
+      playOnTap = null;
       if (room.preference) room.requested = false;
       active = pickedByTap = room;
       pickedAtY = scrollY;
