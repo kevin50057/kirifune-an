@@ -517,6 +517,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 
 .visit-room { grid-column:1/-1; justify-self:start; min-height:44px; padding:0 .3rem; background:transparent; border:0; border-bottom:1px solid var(--amber); color:var(--amber); font:inherit; cursor:pointer; }
 body.visiting-room { overflow:hidden; }
+/* Keep the scroll position and card dimensions while WebKit renders the room
+   without compositing an entire journey underneath its translucent dialog. */
+body.visiting-room > :not(#canal):not(#room-visit) {visibility:hidden;}
 body:not(:has(#canal.ready)) .visit-room { display:none; }
 body.visiting-room #canal { z-index:100; }
 #room-visit[open] { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; box-sizing:border-box; margin:0; padding:max(20px,env(safe-area-inset-top)) 5vw max(20px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; justify-content:space-between; background:transparent; border:0; color:var(--cream); touch-action:none; }
@@ -534,4 +537,18 @@ body.visiting-room #canal { z-index:100; }
 .walk-tools #visit-help{align-self:end;max-width:24em}
 @media(max-width:600px){.walk-tools #visit-help{font-size:12px;max-width:12em}}
 
-.landing-blend{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.visit-bar,.walk-tools{position:relative}
+.visit-bar,.walk-tools{position:relative}
+
+#room-visit .walk-tools { transition:opacity .24s ease; }
+#room-visit:not(.arrived) .walk-tools { opacity:0;visibility:hidden; }
+@media(prefers-reduced-motion:reduce){#room-visit .walk-tools{transition:none}}
+
+body > :is(main,header,footer,.dock){transition:opacity .17s ease-out}
+body.boarding > :is(main,header,footer,.dock){opacity:0;pointer-events:none}
+#room-visit.arrived .walk-tools #visit-help{animation:visit-hint 2.8s both}
+@keyframes visit-hint{0%,72%{opacity:1}100%{opacity:0}}
+#room-visit .walk-pad button{background:#221e18bb}
+@media(prefers-reduced-motion:reduce){body > :is(main,header,footer,.dock){transition:none}#room-visit.arrived .walk-tools #visit-help{animation:none}}
+
+
+#room-visit.repeat-visit .walk-tools #visit-help{opacity:0;animation:none}

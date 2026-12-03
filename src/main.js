@@ -54,22 +54,39 @@ const canal = await startCanal();
 window.__canal = canal;
 if (canal && typeof HTMLDialogElement !== 'undefined') {
   const visit = $('#room-visit');
-  let lastPoint=null;
+  let lastPoint=null,opener=null,entryY=0;
+  const nearRooms=new IntersectionObserver(entries=>{
+    for(const entry of entries)if(entry.isIntersecting){
+      nearRooms.unobserve(entry.target);
+      const prepare=()=>canal.prepareRoom(entry.target.dataset.roomScene);
+      if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:800});else setTimeout(prepare,80);
+    }
+  },{rootMargin:'140px'});
   for (const element of document.querySelectorAll('[data-room-scene]')) {
+    nearRooms.observe(element);
     const button=document.createElement('button');
     button.type='button'; button.className='visit-room';
     button.textContent='靠岸入房'; button.setAttribute('aria-label','靠岸進入'+element.dataset.roomTitle);
     button.setAttribute('aria-haspopup','dialog');
     element.after(button);
-    button.addEventListener('click', () => {
+    let touchOrigin=null;
+    button.addEventListener('pointerdown',()=>{touchOrigin=scrollY;button.focus({preventScroll:true});});
+    button.addEventListener('pointercancel',()=>{touchOrigin=null;});
+    button.addEventListener('click', async () => {
+      if(opener)return;
+      opener=button;entryY=touchOrigin??scrollY;touchOrigin=null;
+      canal.beginBoarding();
+      document.body.classList.add('boarding');
+      if(!mqReduce.matches)await new Promise(resolve=>setTimeout(resolve,170));
       $('#visit-name').textContent=element.dataset.roomTitle;
       lastPoint=null;
       visit.dataset.room=element.dataset.roomScene;
+      visit.classList.toggle('arrived',mqReduce.matches);
+      visit.classList.toggle('repeat-visit',hasArrived);
       visit.showModal();
       document.body.classList.add('visiting-room');
       document.dispatchEvent(new Event('roomvisit'));
-      riverView=canal.enterRoom(visit.dataset.room,element.querySelector('video'));
-      dissolve(1,0);
+      canal.enterRoom(visit.dataset.room,visit.dataset.animate==='true');
     });
   }
   const aim=(dx,dy)=>{
@@ -84,21 +101,19 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
     aim((lastPoint[0]-e.clientX)/155,(e.clientY-lastPoint[1])/180);
     lastPoint=[e.clientX,e.clientY,e.pointerId];
   });
-  visit.addEventListener('lostpointercapture',e=>{if(lastPoint?.[2]===e.pointerId)lastPoint=null;});
+  const endLook=e=>{
+    if(lastPoint?.[2]!==e.pointerId)return;
+    lastPoint=null;
+    if(visit.hasPointerCapture(e.pointerId))visit.releasePointerCapture(e.pointerId);
+  };
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])visit.addEventListener(type,endLook);
   canvas.addEventListener('webglcontextlost',()=>{if(visit.open) visit.close();});
-  let riverView;
-  function dissolve(from,to){
-    if(!riverView || mqReduce.matches)return Promise.resolve();
-    const overlay=document.createElement('canvas');
-    overlay.className='landing-blend';overlay.width=riverView.width;overlay.height=riverView.height;
-    overlay.getContext('2d').drawImage(riverView,0,0);visit.prepend(overlay);
-    const animation=overlay.animate([{opacity:from},{opacity:to}],{duration:420,fill:'both',easing:'ease-in-out'});
-    return animation.finished.catch(()=>{}).finally(()=>overlay.remove());
-  }
+  let hasArrived=false;
   const keys=new Set();
   let walking=0,previous=0;
   function stop(){keys.clear();cancelAnimationFrame(walking);walking=0;}
-  function depart(){stop();canal.departRoom(()=>dissolve(0,1).then(()=>{if(visit.open)visit.close();}));}
+  let leaving=false;
+  function depart(){if(leaving)return;leaving=true;hasArrived ||= visit.classList.contains('arrived');visit.classList.remove('arrived');stop();canal.departRoom(()=>canal.turnToCanal().then(()=>{if(visit.open)visit.close();}));}
   function move(length){
     const f=Number(keys.has('w'))-Number(keys.has('s')),s=Number(keys.has('d'))-Number(keys.has('a'));
     const norm=Math.hypot(f,s)||1;
@@ -110,6 +125,19 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
     if(keys.size)walking=requestAnimationFrame(advance);
   }
   function press(key){keys.add(key);if(!walking){previous=performance.now();move(.055);walking=requestAnimationFrame(advance);}}
+  const backButton=visit.querySelector('form button');
+  let backTouch=null;
+  backButton.addEventListener('touchstart',e=>{
+    const t=e.changedTouches[0];backTouch=[t.identifier,t.clientX,t.clientY];
+  },{passive:true});
+  backButton.addEventListener('touchcancel',()=>{backTouch=null;});
+  backButton.addEventListener('touchend',e=>{
+    const t=e.changedTouches[0];
+    if(backTouch && t.identifier===backTouch[0] && Math.hypot(t.clientX-backTouch[1],t.clientY-backTouch[2])<12){
+      e.preventDefault();depart();
+    }
+    backTouch=null;
+  },{passive:false});
   visit.querySelector('form').addEventListener('submit',e=>{e.preventDefault();depart();});
   visit.addEventListener('cancel',e=>{e.preventDefault();depart();});
   window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
@@ -126,7 +154,11 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
     if(step){e.preventDefault();aim(...step);}
   });
   visit.addEventListener('close',()=>{
-    stop();riverView=null;canal.leaveRoom();document.body.classList.remove('visiting-room');
+    stop();leaving=false;canal.leaveRoom();document.body.classList.remove('visiting-room');
+    opener?.focus({preventScroll:true});
+    window.scrollTo({top:entryY,behavior:'instant'});
+    opener=null;
+    requestAnimationFrame(()=>document.body.classList.remove('boarding'));
     document.dispatchEvent(new Event('roomvisit'));
   });
 }
