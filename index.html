@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>霧舟庵 Kirifune-an｜京都石渠畔的旅館</title>
+<meta name="description" content="京都石渠畔的小旅館：十一間臨水的房，每天清晨一班霧裡的船，回來時粥剛好。（示例網站）">
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'">
+<meta name="theme-color" content="#0c0e16">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%230c0e16%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%229%22 fill=%22%23ffae62%22/%3E%3C/svg%3E">
+<link rel="preload" as="image" type="image/webp" media="(max-aspect-ratio: 4/5)" href="assets/plates/m390-hero.webp" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" media="(aspect-ratio > 4/5)" href="assets/plates/desk-hero.webp" fetchpriority="high">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/plates.js">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="preload" as="fetch" crossorigin media="(max-aspect-ratio: 4/5)" href="assets/plates/plates-m390.json">
+<link rel="preload" as="fetch" crossorigin media="(max-aspect-ratio: 4/5)" href="assets/plates/m390-hero-d.png">
+<link rel="preload" as="image" media="(max-aspect-ratio: 4/5)" href="assets/plates/m390-hero-m.png">
+<link rel="preload" as="fetch" crossorigin media="(aspect-ratio > 4/5)" href="assets/plates/plates-desk.json">
+<link rel="preload" as="fetch" crossorigin media="(aspect-ratio > 4/5)" href="assets/plates/desk-hero-d.png">
+<link rel="preload" as="image" media="(aspect-ratio > 4/5)" href="assets/plates/desk-hero-m.png">
+<link rel="stylesheet" href="src/styles.css">
+<script>
+  /* 可替換內容：留空字串時使用頁面內的原創示例 */
+  window.SITE = {
+    brand: "",     // 【品牌名稱】例：霧舟庵
+    headline: "",  // 【主標】    例：霧還沒散，船先醒了。
+    cta: ""        // 【主要操作】例：預約住一晚
+  };
+</script>
+</head>
+<body>
+<a class="skip" href="#story">跳到內容</a>
+
+<picture class="canal-poster" aria-hidden="true">
+  <source media="(max-aspect-ratio: 4/5)" type="image/webp" srcset="assets/plates/m390-hero.webp">
+  <source media="(max-aspect-ratio: 4/5)" srcset="assets/plates/m390-hero.jpg">
+  <source type="image/webp" srcset="assets/plates/desk-hero.webp">
+  <img src="assets/plates/desk-hero.jpg" alt="" fetchpriority="high">
+</picture>
+<canvas id="canal" aria-hidden="true"></canvas>
+
+<header class="bar" id="bar">
+  <a class="brand" href="#top" aria-label="回到頁首">
+    <span class="brand-name" data-slot="brand">霧舟庵</span>
+    <span class="brand-sub" data-sample-only>Kirifune-an</span>
+  </a>
+  <nav aria-label="主要導覽">
+    <button class="sound" id="sound" type="button" disabled aria-pressed="false" aria-label="環境聲：關閉中，按下開啟" title="環境聲（水、鳥、遠鐘）">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5H4z" fill="currentColor"/><path class="w1" d="M15 9.2c1 .8 1.5 1.7 1.5 2.8s-.5 2-1.5 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="w2" d="M17.4 6.8c1.7 1.4 2.6 3.1 2.6 5.2s-.9 3.8-2.6 5.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="x" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <a class="nx" href="#story">緣起</a>
+    <a href="#rooms">客房</a>
+    <a class="nx" href="#boat">晨舟</a>
+    <a class="nx" href="#dining">料理</a>
+    <a href="#stay">住宿說明</a>
+    <a class="nx" href="#access">交通</a>
+    <a class="pill" href="#reserve" data-slot="cta" data-short="預約">預約住一晚</a>
+  </nav>
+</header>
+
+<div class="split" id="split" hidden aria-hidden="true"><span>底圖</span><span>成品</span></div>
+<div class="dock" id="dock" hidden>
+  <div id="scene-tools">
+  <div class="lab" id="lab" hidden role="group" aria-label="拆解模式">
+    <div class="lab-heading">
+      <p class="lab-title">拆解<span>這個畫面是怎麼做出來的</span></p>
+      <button type="button" id="lab-details" aria-expanded="true" aria-controls="lab-note hud">收合解說</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="檢視">
+      <button type="button" role="radio" aria-checked="true" data-view="0">成品</button>
+      <button type="button" role="radio" aria-checked="false" data-view="4">底圖</button>
+      <button type="button" role="radio" aria-checked="false" data-view="1">深度</button>
+      <button type="button" role="radio" aria-checked="false" data-view="2">水面</button>
+      <button type="button" role="radio" aria-checked="false" data-view="3">漣漪</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="光層" id="lab-solo">
+      <button type="button" role="radio" aria-checked="true" data-solo="">全部</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="sky">天光</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="sun">日出</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="lan">提燈</button>
+      <button type="button" role="radio" aria-checked="false" data-solo="win">紙窗</button>
+    </div>
+    <div class="lab-camera">
+      <label class="chk"><input type="checkbox" id="lab-wire"><span>疊上深度網格</span></label>
+      <button type="button" id="lab-shift" aria-pressed="false" aria-controls="canal">鏡頭右移 12 cm</button>
+    </div>
+    <p class="lab-note" id="lab-note" aria-live="polite"></p>
+    <dl class="hud" id="hud" aria-label="即時數據">
+      <div><dt>幀率</dt><dd id="hud-fps">—</dd></div>
+      <div><dt title="95% 的畫格間隔小於或等於這個時間">幀間隔 P95</dt><dd id="hud-ms">—</dd></div>
+      <div><dt>畫布</dt><dd id="hud-res">—</dd></div>
+      <div><dt>繪製</dt><dd id="hud-draw">—</dd></div>
+      <div><dt>底圖</dt><dd id="hud-st">—</dd></div>
+      <div><dt>時段</dt><dd id="hud-tod">—</dd></div>
+      <div class="wide"><dt>顯示卡</dt><dd id="hud-gpu">—</dd></div>
+      <div class="wide"><dt>餘裕</dt><dd><button type="button" class="hud-btn" id="hud-stress" aria-pressed="false">畫布加壓 ×2</button></dd></div>
+    </dl>
+  </div>
+  <div class="dock-row">
+    <div class="tod" id="tod" hidden>
+      <output class="tod-clock" id="tod-clock" for="tod-range">04:43</output>
+      <input id="tod-range" type="range" min="0" max="100" step="1" value="35" aria-label="光線時段：從深夜到日出">
+      <button type="button" class="tod-auto" id="tod-auto" aria-pressed="true" title="跟著捲動：越往前天越亮">自動</button>
+    </div>
+    <button class="dock-btn" id="tod-btn" type="button" aria-expanded="false" aria-controls="tod" aria-label="調整光線：從深夜到日出" title="光線：從深夜到日出">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5v2.6M4.2 7.2l1.9 1.8M19.8 7.2l-1.9 1.8M2.5 14h2.4M19.1 14h2.4M3 19.5h18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span aria-hidden="true">調晨光</span>
+    </button>
+    <button class="dock-btn" id="sky-btn" type="button" aria-pressed="false" aria-label="放天燈：回到深夜，看天燈升空" title="放天燈">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 9.5c0-3.3 2-6 4.500-6s4.500 2.700 4.500 6c0 2.200-1 4.600-2 6.500h-5c-1-1.900-2-4.300-2-6.500zM9.800 16v2.200h4.400V16M12 18.200v2.300" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span aria-hidden="true">放天燈</span>
+    </button>
+    <button class="dock-btn" id="lab-btn" type="button" aria-expanded="false" aria-controls="lab" aria-label="拆解模式：看這個畫面怎麼做的" title="拆解模式">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3.5 8 12 12.5 20.5 8 12 3.5zM3.5 12 12 16.5 20.5 12M3.5 16 12 20.5 20.5 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span aria-hidden="true">拆解</span>
+    </button>
+  </div>
+  </div>
+  <button type="button" class="scene-toggle" aria-expanded="false" aria-controls="scene-tools">場景選項</button>
+</div>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-top">
+      <h1 id="hero-title" data-slot="headline">霧還沒散，<br>船先醒了。</h1>
+    </div>
+    <div class="hero-bottom">
+      <p class="lead">京都石渠畔，十一間臨水的客房。清晨六點十分，船夫解纜。沿河走一段，回來時朝粥剛好。</p>
+      <div class="actions">
+        <a class="btn primary" href="#reserve" data-slot="cta">預約住一晚</a>
+        <a class="btn ghost" href="#rooms">沿水路看客房 <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </section>
+
+  <div id="journey">
+  <section class="story" id="story" aria-labelledby="story-title">
+    <div class="section-head">
+      <p class="eyebrow">Story <span aria-hidden="true">·</span> 緣起</p>
+      <h2 id="story-title">先有水路，<br>才有這間宿。</h2>
+      <p>石渠原本是運米的水道。船到橋下卸貨，船夫就在岸邊的屋子過夜——那間屋子後來掛上燈籠，成了<span data-slot="brand">霧舟庵</span>。</p>
+      <p>米船早已不走了，我們只留下一件事：天還沒全亮時，把船解開，載客人在霧裡走一段。其餘的——房間、湯、粥——都是為了讓這一段走得從容。</p>
+    </div>
+    <dl class="facts reveal">
+      <div><dt>創業</dt><dd><b>1904</b>明治三十七年</dd></div>
+      <div><dt>客房</dt><dd><b>11</b>間，全數臨水</dd></div>
+      <div><dt>晨舟</dt><dd><b>06:10</b>每日一班</dd></div>
+    </dl>
+    <nav class="toc" aria-label="本頁內容">
+      <a href="#rooms">客房</a><a href="#boat">晨舟</a><a href="#dining">料理</a><a href="#stay">住宿說明</a><a href="#access">交通</a>
+    </nav>
+  </section>
+
+  <section class="rooms" id="rooms" aria-labelledby="rooms-title">
+    <div class="section-head">
+      <p class="eyebrow">Rooms <span aria-hidden="true">·</span> 客房</p>
+      <h2 id="rooms-title">順著水往前走，<br>四種房型，共十一間。</h2>
+      <p>房間沿石渠排開。往下滑，船會帶你經過它們的窗。</p>
+    </div>
+
+    <ol class="room-list">
+      <li class="room left reveal">
+        <svg class="motif" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="10" width="52" height="44" fill="#ffae62"/><g fill="#0c0e16"><rect x="12" y="10" width="2.5" height="44"/><rect x="19" y="10" width="2.5" height="44"/><rect x="26" y="10" width="2.5" height="44"/><rect x="33" y="10" width="2.5" height="44"/><rect x="40" y="10" width="2.5" height="44"/><rect x="47" y="10" width="2.5" height="44"/><rect x="6" y="22" width="52" height="2.5"/></g></svg>
+        <p class="room-no"><i>01</i> 左岸 · 一樓</p>
+        <h3>舟見 <span lang="ja-Latn">Funami</span></h3>
+        <details class="room-details" open>
+          <summary>房型詳情</summary>
+          <p class="room-desc">緣側直接伸到水面上方，坐著就能看見船頭那盞燈。晨舟從這間房的窗下出發。</p>
+          <dl><div><dt>坪數</dt><dd>42 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>榻榻米・布團</dd></div></dl>
+        </details>
+        <div class="room-book">
+          <p class="price"><b>¥52,000</b> ／晚 · 二食付</p>
+          <a class="btn line" href="#reserve" data-room="funami">選舟見 <span aria-hidden="true">→</span></a>
+        </div>
+      </li>
+      <li class="room right reveal">
+        <svg class="motif" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="#231c21"/><circle cx="32" cy="32" r="23" fill="#ffae62"/><g fill="#0c0e16"><rect x="22" y="9" width="2" height="46"/><rect x="40" y="9" width="2" height="46"/><rect x="9" y="26" width="46" height="2"/><rect x="9" y="40" width="46" height="2"/></g></svg>
+        <p class="room-no"><i>02</i> 右岸 · 二樓</p>
+        <h3>灯影 <span lang="ja-Latn">Hokage</span></h3>
+        <details class="room-details" open>
+          <summary>房型詳情</summary>
+          <p class="room-desc">一扇圓窗對著對岸的屋簷。入夜後，整條水路的燈都落在這間房的天花板上。</p>
+          <dl><div><dt>坪數</dt><dd>36 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>矮床兩張</dd></div></dl>
+        </details>
+        <div class="room-book">
+          <p class="price"><b>¥44,000</b> ／晚 · 二食付</p>
+          <a class="btn line" href="#reserve" data-room="hokage">選灯影 <span aria-hidden="true">→</span></a>
+        </div>
+      </li>
+      <li class="room left reveal">
+        <svg class="motif" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="8" width="52" height="48" fill="#f4b8a6"/><g fill="#0c0e16"><rect x="6" y="8" width="52" height="2.5"/><rect x="6" y="53.5" width="52" height="2.5"/><rect x="18" y="8" width="2" height="48"/><rect x="31" y="8" width="2" height="48"/><rect x="44" y="8" width="2" height="48"/><rect x="6" y="23" width="52" height="2"/><rect x="6" y="38" width="52" height="2"/></g></svg>
+        <p class="room-no"><i>03</i> 左岸 · 二樓</p>
+        <h3>石音 <span lang="ja-Latn">Ishine</span></h3>
+        <details class="room-details" open>
+          <summary>房型詳情</summary>
+          <p class="room-desc">最安靜的一間。窗下是下水的石階，聽得見水碰到石頭的聲音，其餘什麼都沒有。</p>
+          <dl><div><dt>坪數</dt><dd>30 m²</dd></div><div><dt>人數</dt><dd>至多 2 位</dd></div><div><dt>床鋪</dt><dd>榻榻米・布團</dd></div></dl>
+        </details>
+        <div class="room-book">
+          <p class="price"><b>¥38,000</b> ／晚 · 二食付</p>
+          <a class="btn line" href="#reserve" data-room="ishine">選石音 <span aria-hidden="true">→</span></a>
+        </div>
+      </li>
+      <li class="room right reveal">
+        <svg class="motif" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="8" width="52" height="48" fill="#c4abb8"/><rect x="6" y="36" width="52" height="20" fill="#ffae62"/><g fill="#0c0e16"><rect x="6" y="8" width="52" height="2.5"/><rect x="6" y="34" width="52" height="2.5"/><rect x="6" y="53.5" width="52" height="2.5"/><rect x="31" y="8" width="2" height="48"/><rect x="18" y="8" width="1.6" height="26"/><rect x="44" y="8" width="1.6" height="26"/></g></svg>
+        <p class="room-no"><i>04</i> 右岸 · 離屋</p>
+        <h3>朝靄 <span lang="ja-Latn">Asamoya</span></h3>
+        <details class="room-details" open>
+          <summary>房型詳情</summary>
+          <p class="room-desc">靠近石橋的獨棟離屋，附檜木內湯。雪見窗只開下半扇，躺著泡湯時視線剛好貼著水面。</p>
+          <dl><div><dt>坪數</dt><dd>58 m²</dd></div><div><dt>人數</dt><dd>至多 4 位</dd></div><div><dt>浴室</dt><dd>檜木內湯</dd></div></dl>
+        </details>
+        <div class="room-book">
+          <p class="price"><b>¥68,000</b> ／晚 · 二食付</p>
+          <a class="btn line" href="#reserve" data-room="asamoya">選朝靄 <span aria-hidden="true">→</span></a>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="boat" id="boat" aria-labelledby="boat-title">
+    <div class="boat-card reveal">
+      <p class="eyebrow">Morning Boat <span aria-hidden="true">·</span> 晨舟</p>
+      <h2 id="boat-title">六點十分，<br>解纜。</h2>
+      <p>住客限定的二十分鐘。船不快，槳聲比說話聲大；過了第三盞燈，兩岸的窗會一扇一扇暗下去，天就亮了。</p>
+      <ol class="steps">
+        <li><b>06:00</b><span>玄關前的石階集合。櫃台備有羽織與熱焙茶。</span></li>
+        <li><b>06:10</b><span>解纜出發，順水到石橋，在橋下折返。</span></li>
+        <li><b>06:30</b><span>回到石階。土鍋的蓋子這時剛好掀開。</span></li>
+      </ol>
+      <p class="small">一船六位，滿了加開 06:40。雨天照常（船上有簷），強風停駛。</p>
+      <div class="boat-actions">
+        <a class="btn line" href="#reserve">預約含晨舟的住宿 <span aria-hidden="true">→</span></a>
+        <a class="boat-photo-link" id="boat-photos-open" href="assets/plates/desk-boat.jpg">看晨舟近照</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="dining" id="dining" aria-labelledby="dining-title">
+    <div class="section-head">
+      <p class="eyebrow">Dining <span aria-hidden="true">·</span> 料理</p>
+      <h2 id="dining-title">一鍋粥，<br>和當季的幾樣。</h2>
+      <p>晚餐在房裡吃，早餐在船回來之後。菜單每月換，以下是這一季。</p>
+    </div>
+    <div class="menu">
+      <article class="dish reveal">
+        <svg class="motif" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="#231c21"/><path d="M12 30h40a20 20 0 0 1-40 0z" fill="#f7ecdd"/><rect x="10" y="27" width="44" height="4" fill="#ffae62"/><path d="M24 20q-3-5 0-9M32 20q-3-5 0-9M40 20q-3-5 0-9" fill="none" stroke="#c4abb8" stroke-width="2" stroke-linecap="round"/></svg>
+        <p class="room-no"><i>朝</i> 07:30 起 · 一樓食事處</p>
+        <h3>朝粥 <span lang="ja-Latn">Asagayu</span></h3>
+        <p>土鍋白粥，配生湯葉、西京漬、白味噌椀與七樣小菜。粥可續，梅干是自家漬的。</p>
+        <ul><li>土鍋白粥</li><li>汲上湯葉</li><li>鰆西京燒</li><li>京漬物七種</li></ul>
+      </article>
+      <article class="dish reveal">
+        <svg class="motif" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="#231c21"/><rect x="10" y="14" width="20" height="16" fill="#ffae62"/><rect x="34" y="14" width="20" height="16" fill="#f4b8a6"/><rect x="10" y="34" width="20" height="16" fill="#c4abb8"/><rect x="34" y="34" width="20" height="16" fill="#f7ecdd"/></svg>
+        <p class="room-no"><i>夕</i> 18:00 ／ 19:30 · 房內用餐</p>
+        <h3>京會席 <span lang="ja-Latn">Kaiseki</span></h3>
+        <p>八品。這一季的主角是蕪菁與鰤：蕪蒸、鰤的幽庵燒，最後是釜炊的白飯與赤出汁。</p>
+        <ul><li>先付・八寸</li><li>椀物 蕪蒸</li><li>燒物 鰤幽庵</li><li>釜炊飯・水物</li></ul>
+      </article>
+    </div>
+    <p class="menu-note">素食、過敏與忌口請寫在預約備註，料理長會在入住前一天與你確認。</p>
+  </section>
+  </div>
+
+  <section class="stay" id="stay" aria-labelledby="stay-title">
+    <div class="stay-inner">
+      <div class="section-head">
+        <p class="eyebrow">Stay <span aria-hidden="true">·</span> 住宿說明</p>
+        <h2 id="stay-title">住一晚，<br>會遇到這些事。</h2>
+      </div>
+
+      <div class="stay-grid">
+        <ol class="day" aria-label="一日流程">
+          <li><time>15:00</time><div><b>入住</b><p>在玄關脫鞋，行李由我們送進房。最晚 19:00 前抵達。</p></div></li>
+          <li><time>18:00</time><div><b>晚餐</b><p>當季京會席，房內用餐。可改 19:30 一席。</p></div></li>
+          <li><time>06:10</time><div><b>晨舟</b><p>住客限定，每日一班，約 20 分鐘。雨天照常，強風停駛。</p></div></li>
+          <li><time>07:30</time><div><b>朝粥</b><p>土鍋白粥、湯葉與七樣小菜。</p></div></li>
+          <li><time>11:00</time><div><b>退房</b><p>行李可寄放到當日 17:00。</p></div></li>
+        </ol>
+
+        <dl class="spec">
+          <div><dt>房數</dt><dd>全館 11 間，本頁列出 4 種房型</dd></div>
+          <div><dt>浴場</dt><dd>檜木大浴場 06:00–10:00、15:00–23:00</dd></div>
+          <div><dt>房價</dt><dd>每房每晚，含晚餐與早餐（2 位）。第 3 位起每位加 ¥14,000</dd></div>
+          <div><dt>取消</dt><dd>入住 7 日前免費；3 日前 50%；當日 100%</dd></div>
+          <div><dt>交通</dt><dd>最近車站步行 9 分鐘；石橋旁有計程車下車處</dd></div>
+          <div><dt>無障礙</dt><dd>一樓「舟見」無高低差；其餘房型需上樓梯</dd></div>
+        </dl>
+      </div>
+
+      <div class="faq">
+        <h3>常被問到的</h3>
+        <details><summary>晨舟需要另外預約嗎？</summary><p>不用。入住時告訴櫃台人數即可，船一次坐六位，滿了會加開 06:40 一班。</p></details>
+        <details><summary>可以只住宿、不含餐嗎？</summary><p>可以，於預約備註寫「素泊」，每房每晚減 ¥12,000。</p></details>
+        <details><summary>孩子可以入住嗎？</summary><p>歡迎。因為房間臨水、緣側沒有護欄，6 歲以下建議選二樓房型。</p></details>
+        <details><summary>有飲食禁忌怎麼辦？</summary><p>請在預約備註註明，料理長會在入住前一天與你確認替換內容。</p></details>
+      </div>
+
+      <p class="stay-next"><a class="btn ink" href="#reserve">看好了，去預約 <span aria-hidden="true">→</span></a></p>
+    </div>
+  </section>
+
+  <section class="stay access" id="access" aria-labelledby="access-title">
+    <div class="stay-inner">
+      <div class="section-head">
+        <p class="eyebrow">Access <span aria-hidden="true">·</span> 交通與周邊</p>
+        <h2 id="access-title">找到石橋，<br>就到了。</h2>
+      </div>
+      <div class="stay-grid">
+        <div>
+          <ol class="route" aria-label="怎麼來">
+            <li><b>電車</b><p>京都站搭地下鐵 2 站，1 號出口沿水路往北步行 9 分鐘。</p></li>
+            <li><b>計程車</b><p>京都站約 12 分鐘。請說「石渠通的石橋」，橋旁可下車，玄關在橋的東側。</p></li>
+            <li><b>開車</b><p>館內無停車場；橋西 120 公尺有合作停車場（一晚 ¥1,500，請先告知）。</p></li>
+            <li><b>行李</b><p>入住當日 10:00 起可寄放；也可從京都站行李櫃台直送（15:00 前交寄）。</p></li>
+          </ol>
+          <dl class="spec near">
+            <div><dt>步行 3 分</dt><dd>朝市（每月 21 日）</dd></div>
+            <div><dt>步行 8 分</dt><dd>錢湯「梅之湯」，15:00–23:00</dd></div>
+            <div><dt>步行 12 分</dt><dd>山門與參道，清晨無人</dd></div>
+          </dl>
+        </div>
+        <figure class="map">
+          <svg viewBox="0 0 480 400" role="img" aria-label="位置示意圖：水路由南向北，石橋橫跨其上，旅館在橋的東南側，車站在西南方">
+            <rect width="480" height="400" fill="#efe2cf"/>
+            <g stroke="#0c0e16" stroke-opacity=".14" stroke-width="10" fill="none"><path d="M0 96h480M0 300h480M96 0v400M388 0v400"/></g>
+            <path d="M232 0C236 90 222 150 230 220S246 330 238 400" fill="none" stroke="#c4abb8" stroke-width="30"/>
+            <path d="M232 0C236 90 222 150 230 220S246 330 238 400" fill="none" stroke="#0c0e16" stroke-opacity=".28" stroke-width="1.5" stroke-dasharray="3 7"/>
+            <rect x="196" y="150" width="68" height="16" rx="3" fill="#0c0e16"/>
+            <g fill="#0c0e16" fill-opacity=".16"><rect x="262" y="180" width="60" height="26"/><rect x="262" y="214" width="46" height="30"/><rect x="262" y="254" width="66" height="24"/><rect x="140" y="184" width="60" height="30"/><rect x="150" y="222" width="50" height="26"/><rect x="134" y="258" width="66" height="22"/></g>
+            <rect x="262" y="176" width="64" height="34" fill="#ffae62" stroke="#0c0e16" stroke-width="2"/>
+            <circle cx="96" cy="300" r="9" fill="#0c0e16"/>
+            <path d="M96 300H214V172" fill="none" stroke="#0c0e16" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+            <g font-family="inherit" font-size="15" fill="#0c0e16"><text x="336" y="198" font-weight="700">霧舟庵</text><text x="276" y="150">石橋</text><text x="64" y="330">車站 1 號出口</text><text x="246" y="386" fill-opacity=".6">石渠</text><text x="16" y="24" fill-opacity=".6">北 ↑</text><text x="128" y="290" fill-opacity=".7">步行 9 分</text></g>
+          </svg>
+          <figcaption>示意圖，非實際比例。地址與店家皆為示例。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="reserve" id="reserve" aria-labelledby="reserve-title">
+    <div class="reserve-copy">
+      <p class="eyebrow">Reserve <span aria-hidden="true">·</span> 預約</p>
+      <h2 id="reserve-title">留一個<br>靠水的位置。</h2>
+      <p>填好後我們會保留房間 30 分鐘。橋就在前面，過了橋就是玄關。</p>
+      <p class="demo-note">這是示例頁面：表單只在你的瀏覽器裡運作，不會送出任何資料。</p>
+      <div id="reserve-tools"></div>
+    </div>
+
+    <div class="panel">
+      <form id="form" novalidate>
+        <div class="field">
+          <label for="f-room">房型</label>
+          <select id="f-room" name="room">
+            <option value="funami">舟見 Funami — ¥52,000</option>
+            <option value="hokage">灯影 Hokage — ¥44,000</option>
+            <option value="ishine">石音 Ishine — ¥38,000</option>
+            <option value="asamoya">朝靄 Asamoya — ¥68,000</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="f-date">入住日 <span class="opt">京都當地</span></label>
+            <input id="f-date" name="date" type="date" required aria-describedby="e-date">
+            <p class="err" id="e-date" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="f-nights">晚數</label>
+            <select id="f-nights" name="nights"><option value="1">1 晚</option><option value="2">2 晚</option><option value="3">3 晚</option><option value="4">4 晚</option></select>
+          </div>
+          <div class="field">
+            <label for="f-guests">人數</label>
+            <select id="f-guests" name="guests" aria-describedby="e-guests"><option value="1">1 位</option><option value="2" selected>2 位</option><option value="3">3 位</option><option value="4">4 位</option></select>
+          </div>
+        </div>
+        <p class="err" id="e-guests" role="alert"></p>
+        <div class="field">
+          <label for="f-name">姓名</label>
+          <input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name">
+          <p class="err" id="e-name" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="f-mail">Email</label>
+          <input id="f-mail" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="e-mail">
+          <p class="err" id="e-mail" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="f-note">備註 <span class="opt">選填</span></label>
+          <textarea id="f-note" name="note" rows="2" placeholder="飲食禁忌、抵達時間、素泊…"></textarea>
+        </div>
+        <p class="total" id="total" aria-live="polite"></p>
+        <noscript>請開啟 JavaScript 以使用預約示範。</noscript>
+        <button class="btn primary wide" type="submit" disabled data-slot="cta">預約住一晚</button>
+      </form>
+
+      <div class="done" id="done" hidden tabindex="-1" aria-labelledby="done-title">
+        <p class="eyebrow">已保留 30 分鐘 <span aria-hidden="true">·</span> 示例</p>
+        <h3 id="done-title">位置留好了。</h3>
+        <dl id="done-list"></dl>
+        <p class="demo-note">示例頁面沒有實際送出預約，也不會寄出確認信。</p>
+        <div class="actions">
+          <button class="btn line" type="button" id="edit">修改內容</button>
+          <a class="btn ghost" href="#top">回到水邊 <span aria-hidden="true">↑</span></a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-brand">
+    <p class="brand-name" data-slot="brand">霧舟庵</p>
+    <p>京都市東山區 石渠通 橋東入（示例地址）</p>
+    <p>櫃台 07:00–22:00 <span aria-hidden="true">·</span> 電話 075-000-0000（示例）</p>
+  </div>
+  <nav aria-label="頁尾導覽">
+    <a href="#story">緣起</a><a href="#rooms">客房</a><a href="#boat">晨舟</a><a href="#dining">料理</a><a href="#stay">住宿說明</a><a href="#access">交通</a><a href="#reserve">預約</a><a href="#top">回頁首 ↑</a>
+  </nav>
+  <p class="fine">示例網站：品牌、沿革、房型、菜單、價格與地址皆為虛構。場景為離線算好的底圖加上 Three.js 即時水面；算圖使用 ambientCG 與 Poly Haven 的 CC0 掃描材質與模型。</p>
+</footer>
+
+<dialog class="boat-photos" id="boat-photos" aria-labelledby="boat-photos-title">
+  <div class="photo-heading">
+    <h2 id="boat-photos-title">晨舟近照</h2>
+    <form method="dialog"><button class="photo-close" aria-label="關閉晨舟近照" autofocus>關閉</button></form>
+  </div>
+  <div class="photo-view">
+    <div class="photo-frame" tabindex="0" role="region" aria-label="晨舟近照，點選照片細節可放大，放大後可捲動"><img alt=""></div>
+    <p class="photo-status" role="status"></p>
+  </div>
+  <div class="photo-tools">
+    <div role="group" aria-label="選擇晨舟近照">
+      <button type="button" data-photo="boat" aria-pressed="true">整艘船</button>
+      <button type="button" data-photo="water" aria-pressed="false">船尾水面</button>
+    </div>
+    <button type="button" id="photo-zoom" aria-pressed="false" disabled>放大</button>
+  </div>
+</dialog>
+<script type="module" src="src/site.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
