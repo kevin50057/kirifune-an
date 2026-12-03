@@ -262,7 +262,7 @@ def make_pbr():
         if kind == 'emit':   # 窗紙與提燈：鏡頭看到的是畫好的紙面（不過曝），照亮周圍用的是另一個強度
             em = N.new('ShaderNodeTexImage'); em.image = IM_EM; L.new(uva.outputs[0], em.inputs[0])
             lp = N.new('ShaderNodeLightPath'); mxs = N.new('ShaderNodeMix'); mxs.data_type = 'FLOAT'
-            mxs.inputs[2].default_value = ex['strength'] * KLIT * LITMUL.get(name, 1.0); mxs.inputs[3].default_value = KCAM * (float(os.environ.get('PROW_KCAM', 2.0)) if name=='glow_prow' else 1.0)
+            mxs.inputs[2].default_value = ex['strength'] * KLIT * LITMUL.get(name, 1.0); mxs.inputs[3].default_value = KCAM * (float(os.environ.get('PROW_KCAM', 0.71)) if name=='glow_prow' else 1.0)
             vis = N.new('ShaderNodeMath'); vis.operation = 'MAXIMUM'; L.new(lp.outputs['Is Camera Ray'], vis.inputs[0]); L.new(lp.outputs['Is Glossy Ray'], vis.inputs[1]); L.new(vis.outputs[0], mxs.inputs[0])   # 水裡的倒影也算「看到的」
             bs.inputs['Base Color'].default_value = (0.5, 0.42, 0.3, 1); bs.inputs['Roughness'].default_value = 0.8
             gm = N.new('ShaderNodeGamma'); gm.inputs['Gamma'].default_value = float(os.environ.get('EGAMMA', 2.2)); L.new(em.outputs[0], gm.inputs['Color'])
