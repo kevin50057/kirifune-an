@@ -55,13 +55,35 @@ window.__canal = canal;
 if (canal && typeof HTMLDialogElement !== 'undefined') {
   const visit = $('#room-visit');
   let lastPoint=null,opener=null,entryY=0;
+  const nearby=new Set(),prepared=new Set();
+  let warmPending=false;
+  function scheduleWarm(){
+    if(warmPending||opener||!nearby.size)return;
+    warmPending=true;
+    const run=()=>{
+      warmPending=false;
+      if(opener||!nearby.size)return;
+      const center=innerHeight/2;
+      let next=null,best=Infinity;
+      for(const item of nearby){
+        const rect=item.getBoundingClientRect();
+        const distance=Math.abs(rect.top+rect.height/2-center);
+        if(distance<best){next=item;best=distance;}
+      }
+      nearby.delete(next);prepared.add(next);nearRooms.unobserve(next);
+      canal.prepareRoom(next.dataset.roomScene);
+      if(nearby.size)setTimeout(scheduleWarm,120);
+    };
+    if(window.requestIdleCallback)requestIdleCallback(run,{timeout:500});
+    else setTimeout(run,32);
+  }
   const nearRooms=new IntersectionObserver(entries=>{
-    for(const entry of entries)if(entry.isIntersecting){
-      nearRooms.unobserve(entry.target);
-      const prepare=()=>canal.prepareRoom(entry.target.dataset.roomScene);
-      if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:800});else setTimeout(prepare,80);
+    for(const entry of entries){
+      if(entry.isIntersecting&&!prepared.has(entry.target))nearby.add(entry.target);
+      else nearby.delete(entry.target);
     }
-  },{rootMargin:'90% 0px'});
+    scheduleWarm();
+  },{rootMargin:'32% 0px'});
   const roomSection=new IntersectionObserver(([entry])=>canal.setRoomSectionVisible(entry.isIntersecting));
   roomSection.observe($('#rooms'));
   for (const element of document.querySelectorAll('[data-room-scene]')) {
@@ -78,23 +100,22 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
     let touchOrigin=null;
     button.addEventListener('pointerdown',()=>{touchOrigin=scrollY;button.focus({preventScroll:true});});
     button.addEventListener('pointercancel',()=>{touchOrigin=null;});
-    button.addEventListener('click', async () => {
+    button.addEventListener('click', () => {
       if(opener)return;
       opener=button;entryY=touchOrigin??scrollY;touchOrigin=null;
       canal.beginBoarding();
-      document.body.classList.add('boarding');
-      if(!mqReduce.matches)await new Promise(resolve=>setTimeout(resolve,110));
       $('#visit-name').textContent=element.dataset.roomTitle;
       lastPoint=null;
       visit.dataset.room=element.dataset.roomScene;
       visit.classList.toggle('arrived',mqReduce.matches);
       visit.classList.toggle('repeat-visit',hasArrived);
       visit.showModal();
-      document.body.classList.add('visiting-room');
+      document.body.classList.add('boarding','visiting-room');
       document.dispatchEvent(new Event('roomvisit'));
       canal.enterRoom(visit.dataset.room,visit.dataset.animate==='true');
     });
   }
+  visit.addEventListener('wheel',e=>e.preventDefault(),{passive:false});
   const aim=(dx,dy)=>{
     canal.aimRoom(-dx,dy);
   };
@@ -155,6 +176,9 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
   visit.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
   visit.addEventListener('keydown', e=>{
     const key=e.key.toLowerCase();
+    if(['pageup','pagedown','home','end'].includes(key)||(key===' '&&!e.target.closest('button'))){
+      e.preventDefault();return;
+    }
     if(['w','a','s','d'].includes(key)){e.preventDefault();if(!e.repeat)press(key);return;}
     const step={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,.2],ArrowDown:[0,-.2]}[e.key];
     if(step){e.preventDefault();aim(...step);}
@@ -170,8 +194,8 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
     document.body.classList.add('back-at-berth');
     opener?.focus({preventScroll:true});
     window.scrollTo({top:entryY,behavior:'instant'});
-    opener=null;
-    requestAnimationFrame(()=>{document.body.classList.remove('boarding');
+    opener=null;scheduleWarm();
+    requestAnimationFrame(()=>{if(opener)return;document.body.classList.remove('boarding');
       setTimeout(()=>document.body.classList.remove('back-at-berth'),180);});
     document.dispatchEvent(new Event('roomvisit'));
   }

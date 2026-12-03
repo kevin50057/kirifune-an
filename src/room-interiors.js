@@ -13,7 +13,7 @@ function atlas(file,redraw) {
   image.src=new URL('../assets/rooms/'+file+'.webp',import.meta.url).href;
   return value;
 }
-export function buildInterior(name,redraw) {
+export function buildInterior(name,redraw,compact=false) {
   const scene=new THREE.Scene(), positions=[], normals=[], colors=[], kinds=[], solids=[];
   const wood=[.31,.205,.132], cedar=[.52,.37,.23], paper=[.79,.73,.60], charcoal=[.16,.17,.16];
   const mood={
@@ -219,7 +219,8 @@ export function buildInterior(name,redraw) {
   // A silk-mounted scroll hangs off the plaster. Its lower roller casts a thin shadow.
   box(-2.82,.19,2.89,.043,1.59,1.18,[.34,.30,.235],2);
   box(-2.77,-.63,2.89,.079,.074,1.31,wood,1);
-  const art=atlas('room-scrolls',redraw),finish=atlas('room-finishes',redraw),stone=atlas('landing-stone',redraw);
+  const suffix=compact?'-mobile':'';
+  const art=atlas('room-scrolls'+suffix,redraw),finish=atlas('room-finishes'+suffix,redraw),stone=atlas('landing-stone',redraw);
   const number=['funami','hokage','ishine','asamoya'].indexOf(name);
   const painting=new THREE.Mesh(new THREE.PlaneGeometry(1.02,1.02),new THREE.ShaderMaterial({
     uniforms:{sheet:art.tex,hasSheet:art.ready,origin:{value:new THREE.Vector2(number%2*.5,number<2?.5:0)}},
