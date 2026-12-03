@@ -1,0 +1,31 @@
+SCORE: 80
+Lighting & atmosphere: 85
+Water: 73
+Materials & surfaces: 77
+Architecture & props: 79
+The boat: 77
+Composition & camera: 79
+UI integration: 80
+
+What still breaks the illusion (most damaging first)
+1. Water reflection artifacts. There are blocky, pixelated white patches in the mid-canal water (m390-bridge-scene, and the lower-left mosaic in tod-m390-bridge-sunrise-scene). A smeared dark "ghost" shape sits under the arch (desk-bridge-sunrise-scene). The ripple normal is one regular diagonal pattern that repeats at a single wavelength (desk-water-closeup). On calm water the semicircular arch should reflect into a full circle, but the reflection is mostly missing (desk-bridge-scene, m390-bridge-scene). The bank lanterns and lit windows leave almost no vertical streaks in the water. Only the boat lanterns reflect (desk-hero-scene, desk-mid-canal-scene).
+2. No waterline anywhere. The water meets the stone walls with no wet band, no algae line and no staining. The hull meets the water with no contact darkening and no wet line, so the moored boat looks set onto a plane (desk-water-closeup, desk-mid-canal-scene, desk-boat-closeup).
+3. The bow lantern on the camera boat reads as a game prop. It glows evenly with no candle hotspot. It casts almost no light on its pole, the rope or the deck, and leaves no warm pool on the water below. At 390 px it is huge and dominates the lower third like a HUD item (m390-pass-boat-scene, m390-bridge-scene, m390-rooms-ui).
+4. The sky lanterns are identical sprites at the same brightness, scattered evenly, with no bloom or haze. Floating sky lanterns are also a Taiwanese (Pingxi) image, not a Kyoto one, so they undercut the sense of place (skylanterns-m390-bridge-scene, skylanterns-desk-bridge-scene).
+5. The stone walls look procedural. The blocks are nearly all the same size with heavy dark outlines, and the coping is clean. The light falls evenly along the walls, with little falloff or pooling from the nearby lanterns (desk-mid-canal-scene, desk-bridge-scene, tod-desk-bridge-night-scene).
+6. The moored yakatabune has problems in close-up. Its roof is slate-like tiles with glinting square highlights. The cabin is empty, with no tatami, cushions or table, and the hull planks are uniform and unweathered (desk-boat-closeup).
+7. The camera is framed the same way at every bow station. It is dead-centre, symmetrical and one-point, with the lantern pole in the same place each time, which feels like a game camera rather than footage (desk-mid-canal-scene, desk-pass-boat-scene, desk-bridge-scene).
+8. Props repeat and some are wrong for Kyoto. The bank railings are ranch-style post-and-rail fences. The same lantern model is used everywhere. The trees are sparse and generic (desk-hero-scene, desk-bridge-scene).
+9. Some UI choices remind the visitor it is a model. The "拆解" (teardown) and "放天燈" controls advertise a 3D toy. The saturated orange buttons clash with the muted grade. The mobile nav is crowded, and "場景選項" floats over the water (desk-hero-ui, m390-hero-ui).
+10. The night version crushes the mid-distance into murk (tod-m390-bridge-night-scene).
+
+To reach 90+ (in priority order)
+1. Rebuild the water reflection. Render the reflection as its own pass in Cycles for each plate, and let the real-time ripples only distort it, instead of sampling screen or plate pixels. That removes the blocky patches and ghosts. Layer the ripple normal in 2–3 octaves with flow and patchy calm areas. Make sure the arch closes into a circle in its reflection. Give every lit window and lantern a soft vertical streak.
+2. Add a waterline. Put a dark wet band of 10–20 cm along both walls, with algae and mineral staining above it. Darken the hull where it touches the water and add a wet line. Let a little debris collect in the corners.
+3. Fix the bow lantern. Make it about 30% smaller and give it a hot candle core with falloff. Light the pole, rope and deck with it, and put a warm pool on the water below. Move it off centre. On 390 px, place it on a third so it stops dominating the frame.
+4. Cut the sky lanterns. If they must stay, use far fewer and vary their size, brightness and drift. Add bloom and haze that grows with depth.
+5. Make the stones irregular in size and shape, soften the mortar lines, and add warm light pools under each lantern with real falloff.
+6. Rework the yakatabune. Give it a weathered wooden or copper roof with varied roughness. Furnish the cabin with tatami, zabuton and a low table. Add grime and plank seams to the hull.
+7. Make each camera station asymmetrical: a slight yaw, a slightly lower height, and different framing at each stop.
+8. Replace the ranch fences with Kyoto-style railings or bamboo barriers (inuyarai). Use 3–4 different lantern designs and give the trees denser, more irregular canopies.
+9. Move "拆解" into the scene-options menu and tone the orange buttons down to match the grade. Simplify the mobile nav to the logo, a menu and the booking button. Lift the mid-tones in the night grade.

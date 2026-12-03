@@ -1,0 +1,37 @@
+SCORE: 82
+Lighting & atmosphere: 86
+Water: 77
+Materials & surfaces: 80
+Architecture & props: 78
+The boat: 85
+Composition & camera: 84
+UI integration: 83
+
+All 25 PNGs were read. The hero station is convincing at a glance (about 86-87 on its own); the bridge station and the night variants pull the total down (about 76-78).
+
+What still breaks the illusion
+
+1. Near-camera water at the bridge station is blocky and noisy. The sky reflection breaks into pixelated, hard-edged patches with no coherent ripple structure. Visible in m390-bridge-scene.png, tod-m390-bridge-sunrise-scene.png and the lower third of desk-bridge-scene.png. This is the worst flaw, and it sits on the phone view.
+2. Buildings behind and beside the bridge are bare boxes: flat grey untextured volumes on the left and a blown-out featureless white slab on the right. Visible in desk-bridge-scene.png and tod-desk-bridge-sunrise-scene.png.
+3. Quay walls read as a displaced tile: every stone has the same pillowy bulge and the same dark joint depth. There is no waterline staining, moss gradient or wet band where the wall meets the water. Visible in desk-bridge-scene.png, tod-desk-bridge-sunrise-scene.png and desk-mid-canal-scene.png.
+4. Night mode has a flat, uniform navy sky with no stars, cloud or gradient, while facades and walls stay evenly lit with no source. It reads as a game-engine night. Visible in tod-desk-bridge-night-scene.png and tod-m390-bridge-night-scene.png.
+5. The bow lantern looks like a pasted asset: evenly emissive, with almost no light spill on the bow deck, rope or bracket, and a vague glow on the water instead of a broken reflection. Visible in desk-bridge-scene.png and m390-pass-boat-scene.png.
+6. Mid-canal water is a milky, low-contrast sheet. The walls and facades barely reflect, so the water surface floats. Visible in desk-mid-canal-scene.png and desk-pass-boat-scene.png.
+7. Foliage is card leaves with sharp, uniformly sized silhouettes against the sky. Visible in desk-bridge-scene.png (right tree) and m390-pass-boat-scene.png.
+8. The hull-to-water contact is soft: a hazy pale band with no wet line, meniscus or dark contact shadow. The sky reflection patch has an oddly crisp outline. Visible in desk-water-closeup.png.
+9. The boat roof tiles are a regular grid with random glossy squares and read like solar panels. The boat is also sterile, with no cushions, cloth or wear. Visible in desk-boat-closeup.png and tod-desk-hero-sunrise-scene.png.
+10. Bridge railings and bank fences are chunky, uniform square-section timber with perfectly clean edges. Visible in m390-bridge-scene.png.
+11. Sky lanterns are identical sprites at similar brightness, with no depth falloff or motion blur, and none reflected in the bridge-station water. Visible in skylanterns-desk-bridge-scene.png and skylanterns-m390-bridge-scene.png.
+12. UI: the mobile rooms view shows a visibly softer, upscaled plate, and the room card cuts across the bow. On desktop the floating icon buttons collide with the card 02 edge. Visible in m390-rooms-ui.png and desk-rooms-ui.png.
+
+To reach 90+
+
+1. Fix the bridge-station water. Raise the reflection buffer resolution, or pre-blur it, so no blocks are visible on a 390 px screen. Give the ripple normal two scales and make it anisotropic along the canal. Match the hero station's quality.
+2. Re-render the far and bridge plates with real facades (tiles, lattice, windows, a warm light or two) on every building visible past the bridge. Clamp the sunrise highlight on the right-hand building.
+3. Break up the quay walls. Mix two or three stone textures, reduce displacement, and add a darker wet band, algae and streaking in the bottom 30-40 cm plus occasional moss on the coping.
+4. Make the bow lantern light its surroundings: a warm point light baked into the plate on the deck, rope and bracket, and a streaked, broken reflection in the water.
+5. Strengthen reflections mid-canal with dark wall and facade reflections and higher contrast. Add a contact shadow and wet line at the moored hull.
+6. Rework night. Add a sky gradient with faint cloud and stars, and drop ambient by about one stop so the lanterns and windows carry the scene.
+7. Soften and vary the foliage with smaller leaves, depth blur and less uniform rim light. Thin and chamfer the railing timbers.
+8. Give the boat roof weathered wood shingle or thatch without glossy squares. Add two or three soft props such as a cushion, folded cloth or a wet deck patch.
+9. Serve a sharper portrait plate on mobile, and keep the first room card and the floating buttons clear of the bow lantern and the card edges.
