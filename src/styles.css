@@ -300,7 +300,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .foot-brand { display: grid; gap: 2px; }
 .foot nav { max-width: 30rem; justify-content: flex-end; }
 
-@media (min-width: 761px) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 
 @media (max-width: 760px) {
   /* 窄螢幕上標題壓在樹枝、橋欄這些細碎的東西上：在字後面墊一塊邊緣化開的暗底，只墊在字的範圍 */
@@ -363,11 +363,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .row .field:first-child { grid-column: 1 / -1; }
   .foot { grid-template-columns: 1fr; }
   .foot nav { justify-content: flex-start; }
-  .story { min-height: 86svh; align-content: end; }
+  .story { min-height: 86svh; align-content: end; background: linear-gradient(180deg, rgba(12, 14, 22, .52), rgba(12, 14, 22, .1) 22rem); }
   .facts { width: 100%; background: rgba(12, 14, 22, .8); }
   .facts b { font-size: 30px; }
   .boat { justify-items: stretch; align-items: end; min-height: 120svh; }
   .boat-card, .dish { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(180deg, rgba(12, 14, 22, .6), rgba(12, 14, 22, .86) 34%); }
+  .bar.solid, .dock-btn { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .rooms { background: linear-gradient(180deg, rgba(12, 14, 22, .1), rgba(12, 14, 22, .08) 22rem, rgba(12, 14, 22, .08) calc(100% - 20rem), rgba(12, 14, 22, .32)); }
+  .boat { background: linear-gradient(180deg, rgba(12, 14, 22, .32), rgba(12, 14, 22, .1) 15rem); }
   .boat-card { max-width: none; margin-left: 28px; width: auto; }
   .menu { grid-template-columns: minmax(0, 1fr); row-gap: 22vh; }
   .dish:nth-child(odd) { margin-right: 28px; }
