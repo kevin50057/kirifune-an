@@ -144,7 +144,7 @@ def cyl(p0, p1, r, mat, n=6, r1=None, arc=2 * math.pi, e2=None, **k):
     grid(pts, n, 1, mat, arc * r, L, smooth=True, **k)
     if not keep: piece_end()
 
-def laid_mooring_line(path, radius):
+def laid_mooring_line(path, radius, sections=(26, 26, 26), material='rope_pale'):
     """Sweep three hemp strands around a continuous centreline using distance for the twist."""
     points = np.array(path, dtype=float)
     lengths = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
@@ -177,10 +177,10 @@ def laid_mooring_line(path, radius):
         CUR['tone'] = tone
         # The previous line used 78 UV patches. Keeping 26 per strand also
         # preserves the seeded timber and stone variations drawn after this rope.
-        bounds = np.linspace(0, len(centers) - 1, 27, dtype=int)
+        bounds = np.linspace(0, len(centers) - 1, sections[strand] + 1, dtype=int)
         for first, last in zip(bounds, bounds[1:]):
             grid(rings[first:last + 1].reshape(-1, 3), len(angles) - 1, last - first,
-                 'rope_pale', math.tau * radius * 0.58, distances[last] - distances[first],
+                 material, math.tau * radius * 0.58, distances[last] - distances[first],
                  dens=0.9, smooth=True)
     piece_end()
 
@@ -1506,8 +1506,35 @@ def _prow_r5():
             for t in (.18, .64):
                 cyl(a_ + (t-.13)*seg, a_ + (t+.13)*seg, r+.0023, 'rope', n=11)
     piece_end()
-    for j in range(5):   # 竹臂綁在立柱上的幾圈細繩
-        c0 = heel - axis * (0.012 + 0.011 * j); cyl(c0 - axis * 0.004, c0 + axis * 0.004, 0.056, 'rope', n=10, dens=0.5)
+    # The lantern arm is seized to the square post. The running end returns
+    # under the last turn, leaving a short downward tail on the camera side.
+    cord_radius = 0.0048
+    binding = []
+    corner_radius = 0.013
+    half_width, half_depth = 0.036 + cord_radius, 0.05 + cord_radius
+    for step in range(185):
+        u = step / 184
+        angle = math.tau * (4.30 * u + .09)
+        ca, sa = math.cos(angle), math.sin(angle)
+        # Rounded rectangle, sampled radially: the four flat faces stay taut.
+        dx, dz = abs(ca), abs(sa)
+        tx = half_width / max(dx, 1e-8)
+        tz = half_depth / max(dz, 1e-8)
+        distance = min(tx, tz)
+        if distance * dx > half_width - corner_radius and distance * dz > half_depth - corner_radius:
+            cx, cz = half_width - corner_radius, half_depth - corner_radius
+            dot = dx * cx + dz * cz
+            distance = dot + math.sqrt(max(0.0, dot * dot - cx * cx - cz * cz + corner_radius * corner_radius))
+        rise = -.046 + .044 * u + .004 * math.sin(angle + .35)
+        binding.append(heel + across * (distance * ca) + fore * (distance * sa) + axis * rise)
+    # Cross the eye of the bamboo on the port face and tuck back under the wraps.
+    for x, z, y in ((-.043,.035,.014),(-.038,.021,.042),(-.027,.003,.049),
+                    (-.021,-.012,.036),(-.033,-.021,.009),(-.043,-.014,-.012),
+                    (-.042,.025,-.026),(-.027,.052,-.033),(-.017,.059,-.024),
+                    (-.011,.058,-.030),(-.016,.054,-.042),(-.023,.062,-.065),
+                    (-.021,.069,-.090)):
+        binding.append(heel + across*x + fore*z + axis*y)
+    laid_mooring_line(binding, cord_radius, sections=(2, 2, 1), material='rope')
     lc = cane[-1].copy(); lc[1] = lamp_y
     R_, HH = 0.066, 0.100
     ribbed_lantern(tuple(lc), R_, HH, 9, 1.7, mat='glow_prow', dens=2.6, emis=dict(kind='chochin_washi', seed=0.37, gain=.88, ribs=9, u0=.775, plain=True))
