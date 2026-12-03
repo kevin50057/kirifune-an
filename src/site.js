@@ -1,3 +1,6 @@
+import { initRoomScenes } from './room-scenes.js';
+
+initRoomScenes();
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
