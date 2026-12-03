@@ -35,9 +35,11 @@ export function initRoomScenes() {
   }
 
   function sync() {
+    const visit = document.querySelector('#room-visit[open]');
+    const visibleRoom = visit ? rooms.find(r=>r.element.dataset.roomScene===visit.dataset.room) : active;
     const automatic = !reduced.matches && !navigator.connection?.saveData;
     for (const room of rooms) {
-      if (room === active && !document.hidden && (room.preference ?? automatic)) {
+      if (room === visibleRoom && !document.hidden && (room.preference ?? automatic)) {
         play(room);
       } else if (room.requested || !room.video.paused) {
         room.requested = false;
@@ -105,6 +107,7 @@ export function initRoomScenes() {
     });
     observer.observe(room.element);
   }
+  document.addEventListener('roomvisit', sync);
   document.addEventListener('visibilitychange', sync);
   reduced.addEventListener('change', () => {
     for (const room of rooms) room.preference = null;
