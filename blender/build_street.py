@@ -725,12 +725,17 @@ def street():
             zz -= 5.3
         for zr in ((-1.6, -5.2, -8.4) if s > 0 else (-3.0, -11.0)):
             ATL[0] = 0 if zr > -9 else 1
-            xr = s * (CANAL - 0.025); prev = None
+            # The two left-bank rings hang proud of the rough granite. The longer
+            # anchor passes through the ring and seats in the stone behind it.
+            left_bank = s < 0
+            xr = s * (CANAL - (0.066 if left_bank else 0.025)); prev = None
             for i in range(11):
                 a_ = 2 * math.pi * i / 10; p_ = (xr, 0.6 + 0.075 * math.cos(a_), zr + 0.075 * math.sin(a_))
                 if prev is not None: cyl(prev, p_, 0.011, 'iron', n=4, dens=0.6)
                 prev = p_
-            box((s * (CANAL - 0.02), 0.685, zr), (0.04, 0.05, 0.05), 'iron', dens=0.6)
+            anchor_x = s * (CANAL - (0.015 if left_bank else 0.02))
+            anchor_depth = 0.104 if left_bank else 0.04
+            box((anchor_x, 0.685, zr), (anchor_depth, 0.05, 0.05), 'iron', dens=0.6)
     ATL[0] = 0
     # 嵌進護岸的下水石階（雁木）：自近端往遠端走下去，七級
     n = 7; rise = (Y0 - 0.04) / n; tread = (NZ1 - NZ0) / n
