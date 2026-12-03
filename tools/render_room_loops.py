@@ -26,10 +26,12 @@ def warp(pixels, dx, dy):
 
 def effect(name, rgb):
     if name == 'funami':
-        water = mask([(.27,1),(.20,.65),(.28,.53),(.46,.46),(.79,.405),
-                     (.82,.436),(.94,.435),(1,.41),(1,1)])
-        hull = mask([(.794,.279),(.849,.240),(.94,.254),(.943,.36),
-                     (.914,.405),(.817,.417),(.807,.378)], 1.4)
+        water = mask([(.29,1),(.226,.72),(.285,.61),(.331,.59),(.298,.513),
+                     (.318,.445),(.57,.402),(.791,.350),(.809,.420),
+                     (.919,.422),(.945,.340),(1,.337),(1,1)])
+        hull = mask([(.795,.277),(.851,.241),(.943,.271),(.934,.285),
+                     (.934,.344),(.943,.35),(.926,.395),(.895,.417),
+                     (.821,.415),(.811,.382),(.815,.283)], 1.2)
         willow = mask([(.24,0),(.683,0),(.664,.135),(.57,.068),
                        (.503,.198),(.476,.084),(.451,.323),(.416,.102),
                        (.373,.148),(.349,.083),(.301,.239)], 2)
@@ -37,8 +39,8 @@ def effect(name, rgb):
             # The boat waits at the landing. Its lamp and hull rise together.
             swell = np.sin(t + 7*(U-.86))
             dy = hull*(2.1*np.sin(t)+7*(U-.86)*np.cos(t))
-            dy += water*(1.3*swell+.65*np.sin(27*V+8*U-2*t))
-            dx = hull*1.1*np.cos(t) + water*.9*np.cos(27*V+8*U-2*t)
+            dy += water*(.65*swell+.4*np.sin(29*V+3*U)*np.cos(t))
+            dx = hull*1.1*np.cos(t) + water*.6*np.sin(25*V+4*U)*np.sin(t)
             dx += willow*np.minimum(V*15,1)*1.5*np.sin(t+5*U)
             return warp(rgb,dx,dy)
     elif name == 'hokage':
@@ -62,12 +64,15 @@ def effect(name, rgb):
                       (.493,.333),(.634,0),(1,0),(1,1)], 1.1)
         rx, ry = X-267, (Y-306)*1.95
         radius = np.hypot(rx,ry)
+        direction = np.arctan2(ry,rx)
+        travel = radius*(1+.031*np.sin(direction*3+.6)) + 1.4*np.sin(X*.039+Y*.022)
+        reflection = .73+.27*np.sin(direction*4+X*.013)
         def frame(t):
             # Each packet travels into the canal and fades before the next lap.
             phase = (t/TAU+.18) % 1
             front = 3+246*phase
-            envelope = np.sin(math.pi*phase)**1.35 * np.exp(-((radius-front)/18)**2)
-            slope = water*envelope*np.cos((radius-front)*.56)
+            envelope = np.sin(math.pi*phase)**1.35 * np.exp(-((travel-front)/19)**2)
+            slope = water*envelope*reflection*np.cos((travel-front)*.47)
             f = warp(rgb, 3.8*slope*rx/(radius+1), 2.4*slope*ry/(radius+1))
             return np.clip(f.astype(np.float32)+slope[:,:,None]*23,0,255).astype(np.uint8)
     else:
