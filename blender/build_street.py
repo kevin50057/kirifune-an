@@ -1891,11 +1891,27 @@ def helper_box(name, c, s, color):
     ob.data.materials.append(m)
     return ob
 
+# ------------------------------------------------------------------ quay outlets
+# 護岸上的出水口：陶管從石縫裡伸出幾公分，下方一道往水面淌的濕漬（濕漬畫在石材上，見 render_plates.py 的 outlet_stain）。
+# (岸, z, 管心離水高, 半徑)；避開右岸石階凹口與橋。
+QUAY_OUTLETS = [(-1, 2.3, 0.58, 0.065), (1, -3.6, 0.50, 0.055), (-1, -6.4, 0.66, 0.07), (1, -10.2, 0.47, 0.06),
+                (-1, -16.8, 0.55, 0.065), (1, -22.6, 0.62, 0.06), (-1, -39.5, 0.50, 0.06), (1, -44.0, 0.60, 0.065)]
+def quay_outlets():
+    if os.environ.get('OUTLETS', '1') != '1': return
+    for s, z, y, r in QUAY_OUTLETS:
+        ATL[0] = 0 if z > -9.5 else 1
+        x_in, x_out = s * (CANAL + 0.28), s * (CANAL - 0.075)
+        cyl((x_in, y, z), (x_out, y - 0.006, z), r, 'smoked_clay', n=10, dens=0.8)            # 管壁（外）
+        cyl((x_out, y - 0.006, z), (x_in, y, z), r * 0.8, 'iron', n=10, dens=0.6)             # 管內：暗
+        box((s * (CANAL + 0.1), y, z), (0.02, r * 1.7, r * 1.7), 'iron', dens=0.5)            # 管底封住，看進去是黑的
+    ATL[0] = 0
+
 # ------------------------------------------------------------------ main
 bpy.ops.wm.read_factory_settings(use_empty=True)
 lamp_pos, LAMPS = boat()
 prow()
 street()
+quay_outlets()
 if os.environ.get('MODE') == 'plates':   # 離線底圖：同一份幾何，換掃描材質做完整算圖（見 render_plates.py）
     exec(compile(open(os.path.join(ROOT, 'blender', 'render_plates.py'), encoding='utf-8').read(), 'render_plates.py', 'exec'))
     sys.exit(0)

@@ -217,6 +217,35 @@ def tex_img(asset, kind, srgb=False):
     if key not in _IMG:
         im = bpy.data.images.load(os.path.join(TEX, asset, '%s_%s.jpg' % (asset, kind))); im.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; _IMG[key] = im
     return _IMG[key]
+def outlet_stain(N, L, s2, g2, col, rough, times):
+    """出水口下方的濕漬：管口往下越淌越寬，一直到水面；邊緣被往下的水痕切碎。濕的地方深、帶綠褐、比較滑。"""
+    def m(op, a_, b_=None, c_=None, clamp=False):
+        n_ = N.new('ShaderNodeMath'); n_.operation = op; n_.use_clamp = clamp
+        for i, v in enumerate((a_, b_, c_)):
+            if v is None: continue
+            if isinstance(v, (int, float)): n_.inputs[i].default_value = v
+            else: L.new(v, n_.inputs[i])
+        return n_.outputs[0]
+    X, Yb, Z = s2.outputs['X'], s2.outputs['Y'], s2.outputs['Z']
+    mp_ = N.new('ShaderNodeMapping'); mp_.inputs['Scale'].default_value = (3.0, 9.0, 0.7); L.new(g2.outputs['Position'], mp_.inputs[0])
+    rn = N.new('ShaderNodeTexNoise'); rn.inputs['Scale'].default_value = 1.0; rn.inputs['Detail'].default_value = 3.0; L.new(mp_.outputs[0], rn.inputs['Vector'])
+    total = None
+    for s_, z_, y_, r_ in QUAY_OUTLETS:
+        side = m('GREATER_THAN', m('MULTIPLY', X, float(s_)), 1.5)
+        drop = m('SUBTRACT', y_, Z)                                   # 管口以下幾公尺
+        width = m('MULTIPLY_ADD', m('MAXIMUM', drop, 0.0), 0.16, r_ + 0.03)
+        across = m('ABSOLUTE', m('ADD', Yb, z_))                       # Blender y = −z
+        jag = m('MULTIPLY_ADD', rn.outputs[0], 0.12, -0.06)
+        core = m('SUBTRACT', 1.0, m('DIVIDE', m('ADD', across, jag), width), clamp=True)
+        below = m('MULTIPLY', m('GREATER_THAN', drop, -r_ * 0.6), m('LESS_THAN', drop, y_ + 0.08))
+        v_ = m('MULTIPLY', m('MULTIPLY', m('POWER', core, 0.6), below), side)
+        total = v_ if total is None else m('MAXIMUM', total, v_)
+    stain = m('MULTIPLY', total, float(os.environ.get('OUTLET_STAIN', 0.85)), clamp=True)
+    dark = N.new('ShaderNodeMix'); dark.data_type = 'RGBA'; dark.blend_type = 'MULTIPLY'; dark.inputs[7].default_value = (0.42, 0.45, 0.36, 1)
+    L.new(stain, dark.inputs[0]); L.new(col, dark.inputs[6])
+    wr = N.new('ShaderNodeMix'); wr.data_type = 'FLOAT'; wr.inputs[3].default_value = 0.3; L.new(stain, wr.inputs[0]); L.new(rough, wr.inputs[2])
+    return dark.outputs[2], wr.outputs[0]
+
 def make_pbr():
     out = {}
     for name, (c1, c2, sc, bump, kind, ex) in MATS.items():
@@ -355,6 +384,8 @@ def make_pbr():
                     sr_ = N.new('ShaderNodeMix'); sr_.data_type = 'FLOAT'; sr_.inputs[2].default_value = 0.2; L.new(sl_.outputs[0], sr_.inputs[0]); L.new(rough, sr_.inputs[3]); rough = sr_.outputs[0]
             if name.startswith('stone'):   # 石面：往下流的水痕、濕線上緣一道泛白的鹽漬；兩岸的石色略有不同
                 g2 = N.new('ShaderNodeNewGeometry'); s2 = N.new('ShaderNodeSeparateXYZ'); L.new(g2.outputs['Position'], s2.inputs[0])
+                if name in ('stone_canal', 'stone_plinth', 'stone_joint') and os.environ.get('OUTLETS', '1') == '1':
+                    col, rough = outlet_stain(N, L, s2, g2, col, rough, times)
                 mps = N.new('ShaderNodeMapping'); mps.inputs['Scale'].default_value = (7.0, 7.0, 0.45); L.new(g2.outputs['Position'], mps.inputs[0])
                 nzs = N.new('ShaderNodeTexNoise'); nzs.inputs['Scale'].default_value = 1.0; nzs.inputs['Detail'].default_value = 3.0; L.new(mps.outputs[0], nzs.inputs['Vector'])
                 st1 = N.new('ShaderNodeMapRange'); st1.inputs['From Min'].default_value = 0.52; st1.inputs['From Max'].default_value = 0.72; st1.inputs['To Min'].default_value = 1.0; st1.inputs['To Max'].default_value = 0.58; L.new(nzs.outputs[0], st1.inputs['Value'])
