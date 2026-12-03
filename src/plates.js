@@ -2150,7 +2150,15 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
   }
 
   const api = {
-    enterRoom(name, video) { roomBays.enter(name, video); render(); },
+    enterRoom(name, video) {
+      render();
+      const still=document.createElement('canvas');
+      still.width=Math.min(canvas.width,960);still.height=Math.round(still.width*canvas.height/canvas.width);
+      still.getContext('2d').drawImage(canvas,0,0,still.width,still.height);
+      roomBays.enter(name,video,still);render();return still;
+    },
+    walkRoom(f,s){const exit=roomBays.walk(f,s);if(!moving) render();return exit;},
+    departRoom(cb){roomBays.depart(cb);if(!moving)render();},
     aimRoom(x,y) { roomBays.aim(x,y); if (!moving) render(); },
     leaveRoom() { roomBays.leave(); render(); },
     pointer, speed: 0, onDrip: null, station: null, blend: 0, leg: 0, noSnap: false,
