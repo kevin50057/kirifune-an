@@ -61,13 +61,19 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
       const prepare=()=>canal.prepareRoom(entry.target.dataset.roomScene);
       if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:800});else setTimeout(prepare,80);
     }
-  },{rootMargin:'140px'});
+  },{rootMargin:'90% 0px'});
+  const roomSection=new IntersectionObserver(([entry])=>canal.setRoomSectionVisible(entry.isIntersecting));
+  roomSection.observe($('#rooms'));
   for (const element of document.querySelectorAll('[data-room-scene]')) {
     nearRooms.observe(element);
     const button=document.createElement('button');
     button.type='button'; button.className='visit-room';
     button.textContent='靠岸入房'; button.setAttribute('aria-label','靠岸進入'+element.dataset.roomTitle);
     button.setAttribute('aria-haspopup','dialog');
+    if(matchMedia('(pointer:coarse)').matches){
+      const hint=document.createElement('small');hint.className='room-touch-hint';hint.textContent='拖曳環顧，按住箭頭走動';
+      button.append(hint);
+    }
     element.after(button);
     let touchOrigin=null;
     button.addEventListener('pointerdown',()=>{touchOrigin=scrollY;button.focus({preventScroll:true});});
@@ -77,7 +83,7 @@ if (canal && typeof HTMLDialogElement !== 'undefined') {
       opener=button;entryY=touchOrigin??scrollY;touchOrigin=null;
       canal.beginBoarding();
       document.body.classList.add('boarding');
-      if(!mqReduce.matches)await new Promise(resolve=>setTimeout(resolve,170));
+      if(!mqReduce.matches)await new Promise(resolve=>setTimeout(resolve,110));
       $('#visit-name').textContent=element.dataset.roomTitle;
       lastPoint=null;
       visit.dataset.room=element.dataset.roomScene;
