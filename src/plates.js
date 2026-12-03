@@ -1442,8 +1442,13 @@ export function createCanal(canvas, { reducedMotion = false, onReady = () => {},
     if (st.layersLoading || st.layerRetry) return;
     const token = loadToken;
     const compact = !st.useMaster && st.compactLights === 'avif-v1' && constrainedConnection();
-    const layerImage = (group) => loadDecodedImage(stationImage(set, st, '-' + group + '.jpg'),
-      compact ? stationImage(set, st, '-' + group + '-v1.avif') : undefined);
+    const layerImage = (group) => {
+      const original = stationImage(set, st, '-' + group + '.jpg');
+      if (group === 'sky' && st.waterSky && !st.useMaster && !compact) {
+        return loadDecodedImage(asset(st.waterSky)).catch(() => loadDecodedImage(original));
+      }
+      return loadDecodedImage(original, compact ? stationImage(set, st, '-' + group + '-v1.avif') : undefined);
+    };
     // The direct-sun layer has zero weight until first light is past, which the scroll-driven clock never
     // reaches. It is fetched when the visitor opens the time control (or a view that shows it); until then
     // a black texel stands in — the same zero contribution, one image fewer per camera.
